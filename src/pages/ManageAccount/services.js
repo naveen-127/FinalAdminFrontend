@@ -12,6 +12,8 @@ export const SERVICES = [
   { id: 'media',        label: 'Media Manager' },
   { id: 'visitors',     label: 'Visitors' },
   { id: 'blogs',        label: 'Blogs' },
+  { id: 'plans',        label: 'Plans' },   // <-- add this
+{ id: 'availability', label: 'Teacher Availability' },
 ];
 
 export const MANAGE_SERVICE_IDS = SERVICES.map((s) => s.id);

@@ -1,0 +1,22 @@
+.ta-suggest { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+.ta-chip {
+  padding: 3px 10px; background: #f1f5f9; border: 1px solid var(--border, #e2e8f0);
+  border-radius: 999px; font-size: 11px; cursor: pointer; color: #4a5568;
+}
+.ta-chip:hover { background: #ebf8ff; border-color: var(--blue, #3498db); }
+
+.ta-day {
+  display: flex; align-items: flex-start; gap: 12px; padding: 8px 0;
+  border-bottom: 1px solid var(--border, #e2e8f0);
+}
+.ta-day-name { width: 90px; font-weight: 600; font-size: 12px; padding-top: 6px; }
+.ta-day-slots { flex: 1; display: flex; flex-direction: column; gap: 6px; }
+.ta-slot { display: flex; align-items: center; gap: 8px; }
+.ta-slot input[type="time"] { width: 120px; }
+
+@media (max-width: 768px) {
+  .ta-day { flex-wrap: wrap; }
+  .ta-day-name { width: 100%; padding-top: 0; }
+}
+
+.ta-resume { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; font-size: 12px; }

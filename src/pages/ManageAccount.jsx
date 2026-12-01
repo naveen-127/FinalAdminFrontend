@@ -4,7 +4,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { API_BASE_URL } from '../config';
 import { loadCurrentUser } from '../utils/access';
 import { MANAGE_SERVICE_IDS, parseServices, hasFullAccess } from './ManageAccount/services';
-import { User, Image as ImageIcon, BookOpen } from 'lucide-react';
+import { User, Image as ImageIcon, BookOpen, Tag, CalendarClock } from 'lucide-react';
 
 import Support from './ManageAccount/Support';
 import People from './ManageAccount/PeopleEnquiry';
@@ -15,10 +15,13 @@ import Visitors from './ManageAccount/Visitors';
 import ManageTeacher from './ManageAccount/ManageTeacher';
 import ManageStudent from './ManageAccount/ManageStudent';
 import Blogs from './ManageAccount/Blogs';
+import Plans from './ManageAccount/Plans';
+import TeacherAvailability from './ManageAccount/TeacherAvailability';
 
 // Every section + its sidebar label (order = sidebar order)
 const NAV_ITEMS = [
   { id: 'teachers',     label: 'Manage Staff' },
+  { id: 'availability', label: 'Teacher Availability', icon: <CalendarClock size={18} /> },
   { id: 'students',     label: 'Manage Students' },
   { id: 'support',      label: 'Support Tickets' },
   { id: 'people',       label: 'People Tickets' },
@@ -27,6 +30,7 @@ const NAV_ITEMS = [
   { id: 'media',        label: 'Media Manager', icon: <ImageIcon size={18} /> },
   { id: 'visitors',     label: 'Visitors',      icon: <User size={18} /> },
   { id: 'blogs',        label: 'Blogs',         icon: <BookOpen size={18} /> },
+  { id: 'plans',        label: 'Plans',         icon: <Tag size={18} /> },
 ];
 const ALL_SECTIONS = NAV_ITEMS.map((n) => n.id);
 const TEACHER_SECTIONS = ['students', 'support', 'people', 'coupons', 'assign-class', 'media', 'visitors'];
@@ -272,9 +276,19 @@ const ManageAccount = () => {
       case 'people':       return <People />;
       case 'coupons':      return <Coupon />;
       case 'blogs':        return <Blogs />;
+      case 'plans':        return <Plans />;
+      case 'availability':
+        return (
+          <TeacherAvailability
+            teachers={teachers}
+            // "+ Add teacher" button only appears if this user may open Manage Staff
+            onAddTeacher={allowedSections.includes('teachers') ? () => goTo('teachers') : undefined}
+          />
+        );
       case 'assign-class': return <AssignClass teachers={teachers} students={students} />;
       case 'students':     return <ManageStudent students={students} onRefresh={getUsers} />;
       case 'teachers':     return <ManageTeacher teachers={teachers} onRefresh={getUsers} />;
+
       default:
         return (
           <div className="manage-container">
