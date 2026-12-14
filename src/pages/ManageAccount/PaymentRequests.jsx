@@ -1,7 +1,7 @@
 // PaymentRequests.jsx  (put it next to StudentForm.jsx)
 // npm i qrcode.react
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
-import { X, Plus, Copy, MessageCircle, Mail, RefreshCw, FileText, Download, Ban, UserPlus, Search, Send } from 'lucide-react';
+import { X, Plus, Copy, MessageCircle, Mail, RefreshCw, FileText, Download, Ban, UserPlus, Search, Send, Repeat } from 'lucide-react';
 import { QRCodeCanvas } from 'qrcode.react';
 import { API_BASE_URL } from '../../config';
 import './StudentForm.css';
@@ -14,7 +14,10 @@ const PERIODS = [
     { label: 'Yearly', months: 12 }
 ];
 
-const EMPTY = { customerName: '', email: '', mobile: '', planName: '', months: 1, amount: '' };
+const EMPTY = { customerName: '', email: '', mobile: '', planName: '', months: 1, amount: '', planTotal: '' };
+
+const inr = (n) => Number(n || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const norm = (v) => String(v || '').trim().toLowerCase();
 
 const rupees = (paise) =>
     (paise / 100).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -47,6 +50,8 @@ const PaymentRequests = ({ onClose, onCreateLogin }) => {
     const [error, setError] = useState('');
     const [notice, setNotice] = useState('');
     const errRef = useRef(null);
+    const formRef = useRef(null);
+    const amountRef = useRef(null);
 
     // bring a new error into view (the window may be scrolled down)
     useEffect(() => {
@@ -96,6 +101,10 @@ const PaymentRequests = ({ onClose, onCreateLogin }) => {
         setError('');
         const months = Math.floor(Number(form.months));
         if (!(months >= 1 && months <= 60)) { setError('Months must be between 1 and 60'); return; }
+        if (planTotalNum && planTotalNum < paidSoFar + thisAmount) {
+            setError('Total plan amount cannot be less than the amount already paid plus this payment');
+            return;
+        }
         setCreating(true);
         try {
             const rec = await api('/create', {
@@ -107,7 +116,8 @@ const PaymentRequests = ({ onClose, onCreateLogin }) => {
                     planName: form.planName,
                     period: periodLabel(months),
                     months,
-                    amount: Number(form.amount)
+                    amount: Number(form.amount),
+                    planTotal: form.planTotal ? Number(form.planTotal) : null
                 })
             });
             setActive(rec);
@@ -139,7 +149,7 @@ const PaymentRequests = ({ onClose, onCreateLogin }) => {
     };
 
     const waText = (r) =>
-        `Hi ${r.customerName}, please complete your payment of Rs. ${rupees(r.amountPaise)} for ${r.planName} (${r.period}) using this secure link: ${r.shortUrl}`;
+        `Hi ${r.customerName}, please complete your payment of Rs. ${rupees(r.amountPaise)} for ${r.planName} (${r.period})${r.planTotalPaise > r.amountPaise ? ` (total plan Rs. ${rupees(r.planTotalPaise)})` : ''} using this secure link: ${r.shortUrl}`;
 
     const openInvoice = (r) => window.open(`${API_BASE_URL}/payment-requests/${r.id}/invoice`, '_blank');
 
@@ -156,6 +166,41 @@ const PaymentRequests = ({ onClose, onCreateLogin }) => {
             paymentMethod: 'Razorpay',
             paidDate: new Date(r.paidAt).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' })   // YYYY-MM-DD
         });
+
+    // "Pay again": copy the client's details into the form, so only the amount has to be typed
+    const payAgain = (r) => {
+        setForm({
+            customerName: r.customerName,
+            email: r.email,
+            mobile: r.mobile || '',
+            planName: r.planName,
+            months: r.months || 1,
+            amount: '',
+            planTotal: r.planTotalPaise > 0 ? String(r.planTotalPaise / 100) : ''
+        });
+        setActive(null);
+        setError('');
+        flash(`Details filled for ${r.customerName}. Enter the amount and create the link.`);
+        if (formRef.current) formRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        setTimeout(() => amountRef.current && amountRef.current.focus({ preventScroll: true }), 450);
+    };
+
+    // earlier PAID payments of the same client for the same plan -> balance due preview
+    const previous = useMemo(
+        () => list.filter(r => r.status === 'PAID' && norm(r.email) === norm(form.email) && norm(r.planName) === norm(form.planName)),
+        [list, form.email, form.planName]
+    );
+    const paidSoFar = previous.reduce((n, r) => n + (r.amountPaise || 0), 0) / 100;
+    const thisAmount = Number(form.amount) || 0;
+    const planTotalNum = Number(form.planTotal) || 0;
+    const dueAfter = planTotalNum ? planTotalNum - paidSoFar - thisAmount : null;
+
+    // next instalment of the same plan: reuse the total plan amount that was entered before
+    useEffect(() => {
+        if (form.planTotal !== '' || previous.length === 0) return;
+        const last = previous.find(r => r.planTotalPaise > 0);        // list is newest first
+        if (last) setForm(f => (f.planTotal === '' ? { ...f, planTotal: String(last.planTotalPaise / 100) } : f));
+    }, [previous, form.planTotal]);
 
     const rows = useMemo(() => {
         const q = search.trim().toLowerCase();
@@ -179,7 +224,7 @@ const PaymentRequests = ({ onClose, onCreateLogin }) => {
                     {notice && <div className="pr-notice">{notice}</div>}
 
                     {/* ── New request ─────────────────────────────── */}
-                    <form className="sf-section" onSubmit={submit}>
+                    <form className="sf-section" onSubmit={submit} ref={formRef} style={{ scrollMarginTop: 110 }}>
                         <h3><Plus size={18} /> New payment request</h3>
 
                         <div className="sf-row">
@@ -226,10 +271,35 @@ const PaymentRequests = ({ onClose, onCreateLogin }) => {
                             </div>
                             <div className="sf-field">
                                 <label>Amount to collect (₹, GST included) *</label>
-                                <input type="number" min="1" step="0.01" required value={form.amount}
+                                <input type="number" min="1" step="0.01" required value={form.amount} ref={amountRef}
                                     placeholder="e.g. 5000"
                                     onChange={e => setForm({ ...form, amount: e.target.value })} />
                                 <small>Any amount you agreed with the client.</small>
+                            </div>
+                        </div>
+
+                        <div className="sf-row">
+                            <div className="sf-field">
+                                <label>Total plan amount (₹, GST included)</label>
+                                <input type="number" min="1" step="0.01" value={form.planTotal}
+                                    placeholder="e.g. 25000"
+                                    onChange={e => setForm({ ...form, planTotal: e.target.value })} />
+                                <small>The full price of the plan. Leave empty if this payment is the full amount.</small>
+                            </div>
+                            <div className="sf-field">
+                                <label>Balance after this payment</label>
+                                <div className="pr-due">
+                                    {planTotalNum
+                                        ? (dueAfter < 0
+                                            ? <span className="pr-due-bad">Total plan is less than paid + this payment</span>
+                                            : <>₹{inr(dueAfter)} due</>)
+                                        : 'Enter the total plan amount'}
+                                </div>
+                                <small>
+                                    {paidSoFar > 0
+                                        ? `Already paid for this plan: ₹${inr(paidSoFar)}`
+                                        : 'No earlier payment found for this client and plan.'}
+                                </small>
                             </div>
                         </div>
 
@@ -319,7 +389,7 @@ const PaymentRequests = ({ onClose, onCreateLogin }) => {
                                                 <small>{r.email}</small>
                                             </td>
                                             <td>{r.planName}<br /><small>{r.period}</small></td>
-                                            <td>₹{rupees(r.amountPaise)}</td>
+                                            <td>₹{rupees(r.amountPaise)}{r.planTotalPaise > r.amountPaise && <><br /><small>of ₹{rupees(r.planTotalPaise)} plan</small></>}</td>
                                             <td>
                                                 <span className={`pr-badge ${r.status.toLowerCase()}`}>{r.status}</span>
                                                 {r.status === 'PAID' && (
@@ -336,6 +406,11 @@ const PaymentRequests = ({ onClose, onCreateLogin }) => {
                                             </td>
                                             <td>
                                                 <div className="pr-row-actions">
+                                                    {r.status !== 'CREATED' && (
+                                                        <button type="button" className="pr-mini" onClick={() => payAgain(r)} title="Fill the form with this client's details for the next payment">
+                                                            <Repeat size={13} /> Pay again
+                                                        </button>
+                                                    )}
                                                     {r.status === 'CREATED' && (
                                                         <>
                                                             <button type="button" className="pr-mini" onClick={() => setActive(r)}><Send size={13} /> Share</button>

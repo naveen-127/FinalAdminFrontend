@@ -125,3 +125,12 @@
 @media (max-width: 768px) {
   .pr-search input { width: 150px; }
 }
+
+/* balance preview */
+.pr-due {
+  padding: 12px 15px;
+  border: 2px dashed rgba(128, 128, 128, 0.4);
+  border-radius: 10px;
+  font-weight: 600;
+}
+.pr-due-bad { color: #f87171; }

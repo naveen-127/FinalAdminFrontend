@@ -14,6 +14,7 @@ export const SERVICES = [
   { id: 'blogs',        label: 'Blogs' },
   { id: 'plans',        label: 'Plans' },   // <-- add this
 { id: 'availability', label: 'Teacher Availability' },
+  { id: 'test-slots', label: 'Test Slots' },
 ];
 
 export const MANAGE_SERVICE_IDS = SERVICES.map((s) => s.id);
