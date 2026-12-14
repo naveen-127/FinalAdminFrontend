@@ -1,0 +1,127 @@
+/* PaymentRequests.css — builds on StudentForm.css; borders use translucent grey so light + dark both work */
+
+.pr-notice {
+  background: rgba(46, 125, 50, 0.15);
+  border-left: 4px solid #2e7d32;
+  color: inherit;
+  padding: 10px 16px;
+  border-radius: 8px;
+  margin-bottom: 16px;
+  font-weight: 500;
+}
+
+.sf-section h3 .pr-push { margin-left: auto; }
+
+.pr-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 8px;
+}
+.pr-actions.pr-left { justify-content: flex-start; flex-wrap: wrap; margin: 12px 0; }
+
+/* package chips */
+.pr-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+.pr-chip {
+  padding: 7px 16px;
+  border-radius: 20px;
+  border: 1px solid rgba(128, 128, 128, 0.5);
+  background: transparent;
+  color: inherit;
+  font-size: 0.9rem;
+  cursor: pointer;
+}
+.pr-chip.on { background: #667eea; border-color: #667eea; color: #fff; font-weight: 600; }
+
+/* small buttons / links */
+.pr-mini {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 11px;
+  border-radius: 8px;
+  border: 1px solid rgba(128, 128, 128, 0.5);
+  background: transparent;
+  color: inherit;
+  font-size: 0.82rem;
+  font-weight: 500;
+  cursor: pointer;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.pr-mini:hover { border-color: #667eea; color: #667eea; }
+.pr-mini.primary { background: #667eea; border-color: #667eea; color: #fff; }
+.pr-mini.primary:hover { background: #5a67d8; color: #fff; }
+
+/* share panel */
+.pr-share { display: flex; gap: 24px; align-items: flex-start; flex-wrap: wrap; }
+.pr-share-main { flex: 1 1 320px; min-width: 0; }
+.pr-link-row { display: flex; gap: 8px; }
+.pr-link-row input {
+  flex: 1;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 2px solid rgba(128, 128, 128, 0.35);
+  border-radius: 10px;
+  background: transparent;
+  color: inherit;
+}
+.pr-qr { background: #fff; padding: 12px; border-radius: 12px; line-height: 0; }
+
+/* table */
+.pr-search { display: inline-flex; align-items: center; gap: 6px; font-weight: 400; }
+.pr-search input {
+  padding: 7px 10px;
+  border: 1px solid rgba(128, 128, 128, 0.4);
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  width: 240px;
+  font-size: 0.85rem;
+}
+
+.pr-table-wrap { overflow-x: auto; }
+.pr-table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
+.pr-table th {
+  text-align: left;
+  padding: 8px 10px;
+  border-bottom: 2px solid rgba(128, 128, 128, 0.35);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.pr-table td {
+  padding: 10px;
+  border-bottom: 1px solid rgba(128, 128, 128, 0.2);
+  vertical-align: top;
+}
+.pr-table small { opacity: 0.7; }
+.pr-empty { text-align: center; opacity: 0.7; padding: 28px 10px !important; }
+.pr-row-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+
+.pr-badge {
+  display: inline-block;
+  padding: 3px 10px;
+  border-radius: 12px;
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+.pr-badge.created   { background: rgba(255, 152, 0, 0.2);  color: #f59e0b; }
+.pr-badge.paid      { background: rgba(46, 125, 50, 0.22); color: #43a047; }
+.pr-badge.expired,
+.pr-badge.cancelled { background: rgba(128, 128, 128, 0.25); color: inherit; }
+
+.pr-id {
+  background: none;
+  border: none;
+  padding: 0;
+  color: #667eea;
+  font-family: monospace;
+  font-size: 0.82rem;
+  cursor: pointer;
+  text-align: left;
+}
+.pr-id:hover { text-decoration: underline; }
+
+@media (max-width: 768px) {
+  .pr-search input { width: 150px; }
+}

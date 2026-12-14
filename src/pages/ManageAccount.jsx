@@ -4,7 +4,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { API_BASE_URL } from '../config';
 import { loadCurrentUser } from '../utils/access';
 import { MANAGE_SERVICE_IDS, parseServices, hasFullAccess } from './ManageAccount/services';
-import { User, Image as ImageIcon, BookOpen, Tag, CalendarClock } from 'lucide-react';
+import { User, Image as ImageIcon, BookOpen, Tag, CalendarClock, CalendarDays } from 'lucide-react';
 
 import Support from './ManageAccount/Support';
 import People from './ManageAccount/PeopleEnquiry';
@@ -17,12 +17,14 @@ import ManageStudent from './ManageAccount/ManageStudent';
 import Blogs from './ManageAccount/Blogs';
 import Plans from './ManageAccount/Plans';
 import TeacherAvailability from './ManageAccount/TeacherAvailability';
+import TestSlots from './ManageAccount/TestSlots';
 
 // Every section + its sidebar label (order = sidebar order)
 const NAV_ITEMS = [
   { id: 'teachers',     label: 'Manage Staff' },
   { id: 'availability', label: 'Teacher Availability', icon: <CalendarClock size={18} /> },
   { id: 'students',     label: 'Manage Students' },
+  { id: 'test-slots',   label: 'Test Slots',    icon: <CalendarDays size={18} /> },
   { id: 'support',      label: 'Support Tickets' },
   { id: 'people',       label: 'People Tickets' },
   { id: 'coupons',      label: 'Coupons' },
@@ -66,6 +68,16 @@ const getAllowedSections = (user) => {
   if (isTeacher) return TEACHER_SECTIONS;
 
   return ALL_SECTIONS;
+};
+
+// ── Main Admin = an admin with FULL access ("full" or empty service) ──
+// Same rule the backend uses (UserController.isFullAdmin). Everyone else is "limited":
+// they may delete a student only within 24h of adding it.
+const isMainAdminUser = (user) => {
+  if (!user) return false;
+  if (!getRoles(user).includes('admin')) return false;
+  if (user.service === undefined) return false; // not resolved yet → fail closed
+  return parseServices(user.service).length === 0 || hasFullAccess(user.service);
 };
 
 // ── Normalise a raw API student doc into the shape the UI expects ──
@@ -125,6 +137,8 @@ const normaliseStudent = (student, index) => {
       standards: student.selectedStandard || student.standards || [],
     },
     _class: student._class || '',
+    // when the student was added (ISO time from the server) – used for the 24h delete rule
+    createdAt: student.createdAt || '',
     displayIndex: index,
   };
 };
@@ -148,6 +162,9 @@ const ManageAccount = () => {
   const isAdminUser = userRoles.includes('admin');
   // Teacher-only users see just their assigned students; anyone who is also admin sees all
   const isTeacherOnly = isTeacherUser && !isAdminUser;
+
+  // Main Admin (full access) can delete any student any time; everyone else only within 24h
+  const isMainAdmin = isMainAdminUser(currentUser);
 
   // Sections this user may see, and the one currently open (kept in the URL: ?section=...)
   const allowedSections = getAllowedSections(currentUser);
@@ -277,6 +294,7 @@ const ManageAccount = () => {
       case 'coupons':      return <Coupon />;
       case 'blogs':        return <Blogs />;
       case 'plans':        return <Plans />;
+      case 'test-slots':   return <TestSlots />;
       case 'availability':
         return (
           <TeacherAvailability
@@ -286,7 +304,8 @@ const ManageAccount = () => {
           />
         );
       case 'assign-class': return <AssignClass teachers={teachers} students={students} />;
-      case 'students':     return <ManageStudent students={students} onRefresh={getUsers} />;
+      case 'students':
+        return <ManageStudent students={students} onRefresh={getUsers} isMainAdmin={isMainAdmin} />;
       case 'teachers':     return <ManageTeacher teachers={teachers} onRefresh={getUsers} />;
 
       default:

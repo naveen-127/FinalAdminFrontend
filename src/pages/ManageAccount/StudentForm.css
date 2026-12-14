@@ -1,521 +1,528 @@
-/* StudentForm.css */
-.student-form-modal {
+/* ==========================================================================
+   StudentForm.css
+   Every class is prefixed "sf-" and scoped under .sf-modal, so nothing here
+   can clash with (or be overridden by) other pages' CSS.
+   Light theme by default, dark theme through prefers-color-scheme: dark.
+   ========================================================================== */
+
+.sf-modal {
+  /* theme colours */
+  --sf-page: #f8fafc;
+  --sf-card: #ffffff;
+  --sf-soft: #f7fafc;
+  --sf-input: #ffffff;
+  --sf-border: #e2e8f0;
+  --sf-border-strong: #cbd5e0;
+  --sf-text: #2d3748;
+  --sf-muted: #718096;
+  --sf-label: #4a5568;
+  --sf-accent: #667eea;
+  --sf-accent-2: #764ba2;
+  --sf-warm: #ff9800;
+  --sf-warm-text: #b26a00;
+  --sf-green: #4caf50;
+  --sf-notice-bg: #fff8e1;
+  --sf-error-bg: #fee;
+  --sf-error-text: #c00;
+  color-scheme: light;
+
   position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: 0;
+  inset: 0;
   z-index: 1000;
   display: flex;
   align-items: center;
   justify-content: center;
+  font-family: inherit;
 }
 
-.student-form-overlay {
+@media (prefers-color-scheme: dark) {
+  .sf-modal {
+    --sf-page: #2d3748;
+    --sf-card: #1a202c;
+    --sf-soft: #2d3748;
+    --sf-input: #2d3748;
+    --sf-border: #4a5568;
+    --sf-border-strong: #718096;
+    --sf-text: #e2e8f0;
+    --sf-muted: #a0aec0;
+    --sf-label: #cbd5e0;
+    --sf-warm-text: #ffcc80;
+    --sf-notice-bg: #3a3118;
+    --sf-error-bg: #4a1f1f;
+    --sf-error-text: #feb2b2;
+    color-scheme: dark;
+  }
+}
+
+.sf-modal *,
+.sf-modal *::before,
+.sf-modal *::after {
+  box-sizing: border-box;
+}
+
+/* ── overlay + container ─────────────────────────────────────────────── */
+.sf-modal .sf-overlay {
   position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: 0;
+  inset: 0;
   background: rgba(0, 0, 0, 0.5);
-  animation: fadeIn 0.3s ease;
+  animation: sf-fade-in 0.3s ease;
 }
 
-@keyframes fadeIn {
-  from { opacity: 0; }
-  to { opacity: 1; }
-}
-
-.student-form-container {
+.sf-modal .sf-container {
   position: relative;
-  background: white;
+  z-index: 1001;
   width: 90%;
   max-width: 900px;
   max-height: 90vh;
   overflow-y: auto;
+  background: var(--sf-card);
+  color: var(--sf-text);
   border-radius: 16px;
-  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.2);
-  z-index: 1001;
-  animation: slideUp 0.3s ease;
+  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.25);
+  animation: sf-slide-up 0.3s ease;
 }
 
-@keyframes slideUp {
-  from {
-    transform: translateY(50px);
-    opacity: 0;
-  }
-  to {
-    transform: translateY(0);
-    opacity: 1;
-  }
+@keyframes sf-fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes sf-slide-up {
+  from { transform: translateY(50px); opacity: 0; }
+  to   { transform: translateY(0);    opacity: 1; }
+}
+@keyframes sf-shake {
+  0%, 100% { transform: translateX(0); }
+  20%, 60% { transform: translateX(-5px); }
+  40%, 80% { transform: translateX(5px); }
 }
 
-.student-form-header {
+/* ── header ──────────────────────────────────────────────────────────── */
+.sf-modal .sf-header {
+  position: sticky;
+  top: 0;
+  z-index: 10;
   display: flex;
   align-items: center;
   justify-content: space-between;
   padding: 20px 30px;
-  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-  color: white;
+  background: linear-gradient(135deg, var(--sf-accent) 0%, var(--sf-accent-2) 100%);
   border-radius: 16px 16px 0 0;
-  position: sticky;
-  top: 0;
-  z-index: 10;
 }
 
-.student-form-header h2 {
+.sf-modal .sf-header h2 {
   margin: 0;
   font-size: 1.6rem;
   font-weight: 600;
   letter-spacing: 0.5px;
+  color: #ffffff;
 }
 
-.close-btn {
-  background: rgba(255, 255, 255, 0.2);
-  border: none;
-  color: white;
-  width: 36px;
-  height: 36px;
-  border-radius: 50%;
+.sf-modal .sf-close-btn {
   display: flex;
   align-items: center;
   justify-content: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.2);
+  color: #ffffff;
   cursor: pointer;
-  transition: all 0.3s;
-  backdrop-filter: blur(5px);
+  transition: transform 0.3s, background 0.3s;
 }
+.sf-modal .sf-close-btn svg { color: #ffffff; stroke: #ffffff; }
+.sf-modal .sf-close-btn:hover { background: rgba(255, 255, 255, 0.35); transform: rotate(90deg); }
 
-.close-btn:hover {
-  background: rgba(255, 255, 255, 0.3);
-  transform: rotate(90deg);
-}
-
-.student-form {
+/* ── form + sections ─────────────────────────────────────────────────── */
+.sf-modal .sf-form {
   padding: 30px;
-  background: #f8fafc;
+  background: var(--sf-page);
 }
 
-.form-error {
-  background: #fee;
-  color: #c00;
+.sf-modal .sf-error {
+  margin-bottom: 25px;
   padding: 15px 20px;
+  border-left: 4px solid var(--sf-error-text);
   border-radius: 10px;
-  margin-bottom: 25px;
-  border-left: 4px solid #c00;
+  background: var(--sf-error-bg);
+  color: var(--sf-error-text);
   font-weight: 500;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  animation: shake 0.5s ease;
+  animation: sf-shake 0.5s ease;
 }
 
-@keyframes shake {
-  0%, 100% { transform: translateX(0); }
-  10%, 30%, 50%, 70%, 90% { transform: translateX(-5px); }
-  20%, 40%, 60%, 80% { transform: translateX(5px); }
-}
-
-.form-section {
-  background: white;
-  border-radius: 12px;
-  padding: 25px;
+.sf-modal .sf-section {
   margin-bottom: 25px;
-  border: 1px solid #e2e8f0;
-  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.02);
-  transition: all 0.3s;
+  padding: 25px;
+  background: var(--sf-card);
+  border: 1px solid var(--sf-border);
+  border-radius: 12px;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.03);
+  transition: box-shadow 0.3s, border-color 0.3s;
+}
+.sf-modal .sf-section:hover {
+  border-color: var(--sf-accent);
+  box-shadow: 0 5px 15px rgba(102, 126, 234, 0.12);
 }
 
-.form-section:hover {
-  box-shadow: 0 5px 15px rgba(102, 126, 234, 0.1);
-  border-color: #667eea;
-}
-
-.form-section h3 {
-  margin: 0 0 20px 0;
-  font-size: 1.2rem;
-  color: #2d3748;
+.sf-modal .sf-section h3 {
   display: flex;
   align-items: center;
   gap: 10px;
+  margin: 0 0 20px;
   padding-bottom: 12px;
-  border-bottom: 2px solid #edf2f7;
+  border-bottom: 2px solid var(--sf-border);
+  color: var(--sf-text);
+  font-size: 1.2rem;
   font-weight: 600;
 }
+.sf-modal .sf-section h3 svg { color: var(--sf-accent); }
 
-.form-section h3 svg {
-  color: #667eea;
-}
-
-.form-row {
+.sf-modal .sf-row {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 20px;
   margin-bottom: 20px;
 }
 
-.form-group {
+/* ── fields ──────────────────────────────────────────────────────────── */
+.sf-modal .sf-field {
   display: flex;
   flex-direction: column;
-  animation: fadeInRow 0.5s ease;
+  min-width: 0;
 }
 
-@keyframes fadeInRow {
-  from {
-    opacity: 0;
-    transform: translateY(10px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-.form-group label {
+.sf-modal .sf-field > label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 8px;
+  color: var(--sf-label);
   font-size: 0.9rem;
   font-weight: 600;
-  color: #4a5568;
-  margin-bottom: 8px;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  text-transform: uppercase;
   letter-spacing: 0.3px;
+  text-transform: uppercase;
 }
+.sf-modal .sf-field > label svg { color: var(--sf-accent); }
 
-.form-group label svg {
-  color: #667eea;
-}
-
-.form-group input,
-.form-group select {
+.sf-modal .sf-field input,
+.sf-modal .sf-field select {
+  width: 100%;
   padding: 12px 15px;
-  border: 2px solid #e2e8f0;
+  border: 2px solid var(--sf-border);
   border-radius: 10px;
-  font-size: 0.95rem;
-  transition: all 0.3s;
-  background: white;
+  background: var(--sf-input);
+  color: var(--sf-text);
   font-family: inherit;
+  font-size: 0.95rem;
+  transition: border-color 0.3s, box-shadow 0.3s;
 }
-
-.form-group input:hover,
-.form-group select:hover {
-  border-color: #cbd5e0;
-}
-
-.form-group input:focus,
-.form-group select:focus {
+.sf-modal .sf-field input::placeholder { color: var(--sf-muted); }
+.sf-modal .sf-field input:hover,
+.sf-modal .sf-field select:hover { border-color: var(--sf-border-strong); }
+.sf-modal .sf-field input:focus,
+.sf-modal .sf-field select:focus {
   outline: none;
-  border-color: #667eea;
-  box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.1);
+  border-color: var(--sf-accent);
+  box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.18);
 }
-
-.form-group input.readonly-field {
-  background: #f7fafc;
-  border-color: #e2e8f0;
-  color: #4a5568;
+.sf-modal .sf-field input:disabled,
+.sf-modal .sf-field select:disabled {
+  opacity: 0.6;
   cursor: not-allowed;
-  font-weight: 500;
 }
 
-.form-group small {
-  font-size: 0.8rem;
-  color: #718096;
-  margin-top: 6px;
+.sf-modal .sf-field small {
   display: block;
+  margin-top: 6px;
+  color: var(--sf-muted);
+  font-size: 0.8rem;
 }
 
-.checkbox-group {
+.sf-modal .sf-hint {
+  display: block;
+  margin-top: 6px;
+  color: var(--sf-muted);
+  font-size: 0.8rem;
+}
+
+.sf-modal .sf-link-btn {
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--sf-accent);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+/* ── course picker ───────────────────────────────────────────────────── */
+.sf-modal .sf-course-preview {
   display: flex;
   flex-wrap: wrap;
-  gap: 15px;
-  padding: 12px 0;
-  background: #f7fafc;
-  border-radius: 10px;
-  padding: 15px;
-  border: 1px dashed #cbd5e0;
+  gap: 8px;
+  margin-bottom: 16px;
+  padding: 10px 14px;
+  border: 1px dashed var(--sf-border-strong);
+  border-radius: 8px;
+  background: var(--sf-soft);
+  color: var(--sf-text);
+  font-size: 0.85rem;
+}
+.sf-modal .sf-course-preview-label { color: var(--sf-muted); font-weight: 600; }
+.sf-modal .sf-course-preview-value { color: var(--sf-text); }
+
+.sf-modal .sf-course-toggles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 6px;
 }
 
-.checkbox-label {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 0.95rem;
-  color: #2d3748;
-  cursor: pointer;
-  padding: 8px 15px;
-  background: white;
+.sf-modal .sf-course-toggle {
+  padding: 8px 18px;
+  border: 2px solid var(--sf-border-strong);
   border-radius: 20px;
-  border: 1px solid #e2e8f0;
-  transition: all 0.3s;
-}
-
-.checkbox-label:hover {
-  background: #667eea;
-  color: white;
-  border-color: #667eea;
-  transform: translateY(-2px);
-  box-shadow: 0 5px 10px rgba(102, 126, 234, 0.2);
-}
-
-.checkbox-label input[type="checkbox"] {
-  width: auto;
-  margin-right: 5px;
-  accent-color: #667eea;
-  transform: scale(1.1);
-}
-
-.form-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 15px;
-  margin-top: 30px;
-  position: sticky;
-  bottom: 20px;
-  z-index: 10;
-}
-
-.cancel-btn {
-  padding: 14px 30px;
-  background: #e2e8f0;
-  color: #4a5568;
-  border: none;
-  border-radius: 10px;
-  font-size: 1rem;
-  font-weight: 600;
+  background: var(--sf-soft);
+  color: var(--sf-text);
+  font-size: 14px;
+  font-weight: 500;
   cursor: pointer;
-  transition: all 0.3s;
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
+  transition: all 0.2s;
 }
-
-.cancel-btn:hover {
-  background: #cbd5e0;
-  transform: translateY(-2px);
-  box-shadow: 0 5px 15px rgba(0, 0, 0, 0.1);
-}
-
-.save-btn {
-  padding: 14px 40px;
-  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-  color: white;
-  border: none;
-  border-radius: 10px;
-  font-size: 1rem;
+.sf-modal .sf-course-toggle:hover { border-color: var(--sf-green); color: var(--sf-green); }
+.sf-modal .sf-course-toggle--active,
+.sf-modal .sf-course-toggle--active:hover {
+  border-color: var(--sf-green);
+  background: var(--sf-green);
+  color: #ffffff;
   font-weight: 600;
-  cursor: pointer;
-  transition: all 0.3s;
+}
+
+.sf-modal .sf-course-block {
+  margin-top: 14px;
+  padding: 14px 16px;
+  border: 1px solid var(--sf-border);
+  border-radius: 8px;
+  background: var(--sf-soft);
+  color: var(--sf-text);
+}
+.sf-modal .sf-course-block-header {
   display: flex;
   align-items: center;
   gap: 10px;
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
-  box-shadow: 0 5px 15px rgba(102, 126, 234, 0.3);
+  margin-bottom: 12px;
+  color: var(--sf-text);
+  font-size: 15px;
+}
+.sf-modal .sf-course-block-type {
+  padding: 2px 10px;
+  border-radius: 12px;
+  background: rgba(102, 126, 234, 0.18);
+  color: var(--sf-accent);
+  font-size: 12px;
+  font-weight: 600;
 }
 
-.save-btn:hover:not(:disabled) {
+.sf-modal .sf-check-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 15px;
+  border: 1px dashed var(--sf-border-strong);
+  border-radius: 10px;
+  background: var(--sf-card);
+}
+
+.sf-modal .sf-check-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 15px;
+  border: 1px solid var(--sf-border);
+  border-radius: 20px;
+  background: var(--sf-soft);
+  color: var(--sf-text);
+  font-size: 0.95rem;
+  text-transform: none;
+  letter-spacing: 0;
+  cursor: pointer;
+  transition: all 0.25s;
+}
+.sf-modal .sf-check-label:hover {
+  transform: translateY(-2px);
+  border-color: var(--sf-accent);
+  background: var(--sf-accent);
+  color: #ffffff;
+}
+.sf-modal .sf-check-label input[type="checkbox"] {
+  width: auto;
+  margin: 0;
+  padding: 0;
+  accent-color: var(--sf-accent);
+}
+
+/* ── free trial + chips ──────────────────────────────────────────────── */
+.sf-modal .sf-check-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--sf-text);
+  font-weight: 600;
+  cursor: pointer;
+}
+.sf-modal .sf-check-row input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--sf-warm);
+}
+
+.sf-modal .sf-chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 12px 0;
+}
+
+.sf-modal .sf-chip {
+  padding: 6px 14px;
+  border: 1.5px solid var(--sf-warm);
+  border-radius: 16px;
+  background: transparent;
+  color: var(--sf-warm-text);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+.sf-modal .sf-chip:hover { background: rgba(255, 152, 0, 0.15); }
+.sf-modal .sf-chip--on,
+.sf-modal .sf-chip--on:hover {
+  border-color: var(--sf-warm);
+  background: var(--sf-warm);
+  color: #ffffff;
+}
+
+.sf-modal .sf-trial-preview {
+  margin: 6px 0 0;
+  color: var(--sf-warm-text);
+  font-size: 0.85rem;
+}
+
+/* ── plan source segmented control ───────────────────────────────────── */
+.sf-modal .sf-segment {
+  display: inline-flex;
+  flex-wrap: wrap;
+  margin-bottom: 20px;
+  padding: 4px;
+  border: 1px solid var(--sf-border);
+  border-radius: 12px;
+  background: var(--sf-soft);
+}
+.sf-modal .sf-segment-btn {
+  padding: 8px 18px;
+  border: none;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--sf-text);
+  font-size: 0.9rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+.sf-modal .sf-segment-btn:hover { background: rgba(102, 126, 234, 0.15); }
+.sf-modal .sf-segment-btn--active,
+.sf-modal .sf-segment-btn--active:hover {
+  background: linear-gradient(135deg, var(--sf-accent) 0%, var(--sf-accent-2) 100%);
+  color: #ffffff;
+  box-shadow: 0 3px 10px rgba(102, 126, 234, 0.35);
+}
+
+.sf-modal .sf-trial-section { border-left: 3px solid var(--sf-warm); }
+
+.sf-modal .sf-notice {
+  margin-top: 8px;
+  padding: 8px 12px;
+  border-left: 3px solid var(--sf-warm);
+  border-radius: 4px;
+  background: var(--sf-notice-bg);
+  color: var(--sf-text);
+}
+.sf-modal .sf-notice small { color: inherit; }
+
+/* ── action bar ──────────────────────────────────────────────────────── */
+.sf-modal .sf-actions {
+  position: sticky;
+  bottom: 0;                   /* stays visible at the bottom of the scrolling form */
+  z-index: 10;
+  display: flex;
+  justify-content: flex-end;
+  gap: 15px;
+  margin: 30px -30px -30px;
+  padding: 16px 30px;
+  border-top: 1px solid var(--sf-border);
+  background: var(--sf-page);
+}
+
+.sf-modal .sf-cancel-btn,
+.sf-modal .sf-save-btn {
+  padding: 14px 30px;
+  border: none;
+  border-radius: 10px;
+  font-size: 1rem;
+  font-weight: 600;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: transform 0.3s, box-shadow 0.3s, background 0.3s;
+}
+
+.sf-modal .sf-cancel-btn { background: var(--sf-border); color: var(--sf-text); }
+.sf-modal .sf-cancel-btn:hover:not(:disabled) {
+  background: var(--sf-border-strong);
+  transform: translateY(-2px);
+}
+
+.sf-modal .sf-save-btn {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 40px;
+  background: linear-gradient(135deg, var(--sf-accent) 0%, var(--sf-accent-2) 100%);
+  color: #ffffff;
+  box-shadow: 0 5px 15px rgba(102, 126, 234, 0.3);
+}
+.sf-modal .sf-save-btn:hover:not(:disabled) {
   transform: translateY(-2px);
   box-shadow: 0 8px 25px rgba(102, 126, 234, 0.4);
 }
+.sf-modal .sf-cancel-btn:disabled,
+.sf-modal .sf-save-btn:disabled { opacity: 0.6; cursor: not-allowed; }
 
-.save-btn:disabled {
-  opacity: 0.6;
-  cursor: not-allowed;
-  transform: none;
-}
-
-.save-btn svg {
-  animation: spin 2s linear infinite;
-}
-
-@keyframes spin {
-  from { transform: rotate(0deg); }
-  to { transform: rotate(360deg); }
-}
-
-/* Scrollbar styling */
-.student-form-container::-webkit-scrollbar {
-  width: 10px;
-}
-
-.student-form-container::-webkit-scrollbar-track {
-  background: #f1f1f1;
+/* ── scrollbar ───────────────────────────────────────────────────────── */
+.sf-modal .sf-container::-webkit-scrollbar { width: 10px; }
+.sf-modal .sf-container::-webkit-scrollbar-track { background: var(--sf-page); border-radius: 10px; }
+.sf-modal .sf-container::-webkit-scrollbar-thumb {
+  background: linear-gradient(135deg, var(--sf-accent) 0%, var(--sf-accent-2) 100%);
   border-radius: 10px;
 }
 
-.student-form-container::-webkit-scrollbar-thumb {
-  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-  border-radius: 10px;
-}
-
-.student-form-container::-webkit-scrollbar-thumb:hover {
-  background: linear-gradient(135deg, #5a67d8 0%, #6b46a1 100%);
-}
-
-/* Responsive design */
+/* ── small screens ───────────────────────────────────────────────────── */
 @media (max-width: 768px) {
-  .student-form-container {
-    width: 95%;
-    max-height: 95vh;
-  }
-
-  .student-form-header {
-    padding: 15px 20px;
-  }
-
-  .student-form-header h2 {
-    font-size: 1.3rem;
-  }
-
-  .student-form {
-    padding: 20px;
-  }
-
-  .form-row {
-    grid-template-columns: 1fr;
-    gap: 15px;
-  }
-
-  .form-section {
-    padding: 20px;
-  }
-
-  .form-section h3 {
-    font-size: 1.1rem;
-  }
-
-  .checkbox-group {
-    gap: 10px;
-  }
-
-  .checkbox-label {
-    padding: 6px 12px;
-    font-size: 0.85rem;
-  }
-
-  .form-actions {
+  .sf-modal .sf-container { width: 95%; max-height: 95vh; }
+  .sf-modal .sf-header { padding: 15px 20px; }
+  .sf-modal .sf-header h2 { font-size: 1.3rem; }
+  .sf-modal .sf-form { padding: 20px; }
+  .sf-modal .sf-section { padding: 20px; }
+  .sf-modal .sf-section h3 { font-size: 1.1rem; }
+  .sf-modal .sf-row { grid-template-columns: 1fr; gap: 15px; }
+  .sf-modal .sf-check-group { gap: 10px; }
+  .sf-modal .sf-check-label { padding: 6px 12px; font-size: 0.85rem; }
+  .sf-modal .sf-actions {
     flex-direction: column-reverse;
     gap: 10px;
+    bottom: 0;
+    margin: 30px -20px -20px;
+    padding: 14px 20px;
   }
-
-  .cancel-btn,
-  .save-btn {
-    width: 100%;
-    justify-content: center;
-    padding: 12px 20px;
-  }
-}
-
-/* ── Add these to your existing StudentForm.css ───────────────────────── */
-
-/* Course toggle pill buttons */
-.course-toggle-group {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 10px;
-    margin-top: 6px;
-}
-
-.course-toggle-btn {
-    padding: 8px 18px;
-    border-radius: 20px;
-    border: 2px solid #ccc;
-    background: #f5f5f5;
-    color: #555;
-    font-size: 14px;
-    font-weight: 500;
-    cursor: pointer;
-    transition: all 0.2s;
-}
-
-.course-toggle-btn:hover {
-    border-color: #4CAF50;
-    color: #4CAF50;
-}
-
-.course-toggle-btn.active {
-    background: #4CAF50;
-    border-color: #4CAF50;
-    color: #fff;
-    font-weight: 600;
-}
-
-/* Per-course block */
-.course-block {
-    border: 1px solid #e0e0e0;
-    border-radius: 8px;
-    padding: 14px 16px;
-    margin-top: 14px;
-    background: #fafafa;
-}
-
-.course-block-header {
-    margin-bottom: 12px;
-    font-size: 15px;
-    color: #333;
-}
-
-/* Payment update notice */
-.payment-update-notice {
-    margin-top: 8px;
-    padding: 8px 12px;
-    background: #fff8e1;
-    border-left: 3px solid #FF9800;
-    border-radius: 4px;
-}
-
-/* Dark mode support */
-@media (prefers-color-scheme: dark) {
-  .student-form-container {
-    background: #1a202c;
-  }
-
-  .student-form {
-    background: #2d3748;
-  }
-
-  .form-section {
-    background: #1a202c;
-    border-color: #4a5568;
-  }
-
-  .form-section h3 {
-    color: #e2e8f0;
-    border-bottom-color: #4a5568;
-  }
-
-  .form-group label {
-    color: #cbd5e0;
-  }
-
-  .form-group input,
-  .form-group select {
-    background: #2d3748;
-    border-color: #4a5568;
-    color: #e2e8f0;
-  }
-
-  .form-group input:focus,
-  .form-group select:focus {
-    border-color: #9f7aea;
-  }
-
-  .checkbox-group {
-    background: #2d3748;
-    border-color: #4a5568;
-  }
-
-  .checkbox-label {
-    background: #1a202c;
-    border-color: #4a5568;
-    color: #e2e8f0;
-  }
-
-  .cancel-btn {
-    background: #4a5568;
-    color: #e2e8f0;
-  }
-
-  .cancel-btn:hover {
-    background: #718096;
-  }
+  .sf-modal .sf-cancel-btn,
+  .sf-modal .sf-save-btn { width: 100%; justify-content: center; padding: 12px 20px; }
 }

@@ -1,35 +1,71 @@
-// StudentDetails.jsx - Updated with nested attempts display
+// StudentDetails.jsx - plan label, total paid, trial/frozen support
 import React, { useState, useEffect, useCallback } from 'react';
 import {
   ArrowLeft, Mail, Phone, Calendar, User, GraduationCap,
-  CreditCard, BarChart, Download, MapPin, Clock, BookOpen,
+  CreditCard, BarChart, Download, MapPin, Clock,
   Percent, Tag, FileText, Shield, Layers, Target,
-  CheckCircle, XCircle, AlertCircle, LogIn, LogOut, Timer, RefreshCw
+  CheckCircle, XCircle, AlertCircle, LogIn, Timer, RefreshCw, Lock, Wallet
 } from 'lucide-react';
 import { API_BASE_URL } from '../../config';
 import './StudentDetails.css';
 
-const COURSE_CONFIG = {
-  NEET: { coursetype: "NEET", subjects: ["Physics", "Chemistry", "Botany", "Zoology"] },
-  JEE: { coursetype: "JEE", subjects: ["Physics", "Chemistry", "Maths"] },
-  "Class 6-12": { coursetype: "academics", subjects: ["Mathematics", "Science", "Social Studies", "English", "Hindi"] },
-  "Class 1-5": { coursetype: "academics", subjects: ["Mathematics", "Science", "English", "Hindi", "EVS"] },
-  "Kindergarten": { coursetype: "academics", subjects: ["English", "Numbers", "Rhymes", "Drawing"] }
+// "NEET 2027 🚀" -> "neet2027" (same key stored on students)
+const planSlug = (title) => (title || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+
+
+const toNumber = (v) => {
+  const n = parseFloat(String(v ?? '').replace(/[^0-9.]/g, ''));
+  return isNaN(n) ? 0 : n;
 };
 
-const getCourseMode = (courseTypeOrKey) => {
-  if (!courseTypeOrKey) return 'Academics';
-  const parts = courseTypeOrKey.split('&').map(s => s.trim());
-  const allPro = parts.every(p => p === 'NEET' || p === 'JEE');
-  const allAca = parts.every(p => p !== 'NEET' && p !== 'JEE');
-  if (allPro) return 'Professional';
-  if (allAca) return 'Academics';
-  return 'Mixed';
+const formatRupees = (n) => `₹${Number(n || 0).toLocaleString('en-IN')}`;
+
+const formatDateTime = (value) => {
+  if (!value) return 'N/A';
+  return new Date(value).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' });
 };
 
-const StudentDetails = ({ student, onBack, formatDate }) => {
+const remainingText = (ms) => {
+  if (ms <= 0) return 'ended';
+  const hours = Math.ceil(ms / 3600000);
+  if (hours < 48) return `${hours}h left`;
+  return `${Math.ceil(ms / 86400000)}d left`;
+};
+
+const StudentDetails = ({ student: studentProp, onBack, formatDate }) => {
   // Navigation State
   const [activeSection, setActiveSection] = useState('all');
+
+  // ── The View screen reads the student record straight from the database ──
+  const [dbStudent, setDbStudent] = useState(null);
+  const [loadingStudent, setLoadingStudent] = useState(true);
+  const [studentError, setStudentError] = useState('');
+  // list data is only a fallback until (or if) the database record arrives
+  const student = dbStudent ? { ...studentProp, ...dbStudent } : studentProp;
+
+  const fetchStudentRecord = useCallback(async () => {
+    const email = studentProp?.email;
+    if (!email) { setLoadingStudent(false); return; }
+    setLoadingStudent(true);
+    setStudentError('');
+    try {
+      const res = await fetch(`${API_BASE_URL}/getStudent/${encodeURIComponent(email)}`, {
+        credentials: 'include',
+        cache: 'no-store',
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      if (data.status === 'pass' && data.data) setDbStudent(data.data);
+      else setStudentError(data.message || 'Student not found');
+    } catch (e) {
+      console.error('Error loading student:', e);
+      setStudentError(e.message);
+    } finally {
+      setLoadingStudent(false);
+    }
+  }, [studentProp?.email]);
+
+  useEffect(() => { fetchStudentRecord(); }, [fetchStudentRecord]);
 
   // State Variables
   const [studySessions, setStudySessions] = useState([]);
@@ -54,7 +90,6 @@ const StudentDetails = ({ student, onBack, formatDate }) => {
   const [showAnalysisModal, setShowAnalysisModal] = useState(false);
   const [analysisData, setAnalysisData] = useState(null);
   const [loadingAnalysis, setLoadingAnalysis] = useState(false);
-  const [selectedAssessmentDetail, setSelectedAssessmentDetail] = useState(null);
   const [expandedRows, setExpandedRows] = useState({});
   const [expandedUnits, setExpandedUnits] = useState({});
   const [expandedAttempts, setExpandedAttempts] = useState({});
@@ -62,34 +97,41 @@ const StudentDetails = ({ student, onBack, formatDate }) => {
 
   const [studentProgress, setStudentProgress] = useState(null);
   const [loadingProgress, setLoadingProgress] = useState(false);
-  const [progressStats, setProgressStats] = useState({
-    overallProgress: 0,
-    totalTopics: 0,
-    completedTopics: 0
-  });
 
-  if (!student) return null;
+  // plan slug -> plan title, loaded from the "plans" collection (all plans, always fresh)
+  const [planLabels, setPlanLabels] = useState({});
+  const labelOf = (slug) => planLabels[slug] || slug;
 
-  console.log('StudentDetails rendering with student:', {
-    id: student.id,
-    _id: student._id,
-    email: student.email,
-    name: student.firstname
-  });
+  useEffect(() => {
+    const loadPlans = async () => {
+      try {
+        const get = (path) =>
+          fetch(`${API_BASE_URL}${path}`, { credentials: 'include' }).then((r) => r.json());
+        const cats = await get('/plans/categories');
+        const lists = await Promise.all(
+          (Array.isArray(cats) ? cats : []).map((c) =>
+            get(`/plans?categoryId=${encodeURIComponent(c.id)}`)
+          )
+        );
+        const map = {};
+        lists.forEach((ps) =>
+          (Array.isArray(ps) ? ps : []).forEach((p) => { map[planSlug(p.title)] = p.title; })
+        );
+        setPlanLabels(map);
+      } catch (e) {
+        console.error('Could not load plans:', e);
+      }
+    };
+    loadPlans();
+  }, []);
 
   // fetchStudentData function
   const fetchStudentData = useCallback(async () => {
     const studentId = student?.id || student?._id;
-    console.log('=== fetchStudentData called ===');
-    console.log('Student ID:', studentId);
-    if (!studentId) {
-      console.log('No student ID available');
-      return;
-    }
+    if (!studentId) return;
     setLoadingProgress(true);
     try {
       const apiUrl = `${API_BASE_URL}/getStudentCompleteData/${studentId}`;
-      console.log('Fetching data from URL:', apiUrl);
       const response = await fetch(apiUrl, {
         method: 'GET',
         credentials: 'include',
@@ -97,21 +139,9 @@ const StudentDetails = ({ student, onBack, formatDate }) => {
       });
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       const data = await response.json();
-      console.log('Complete data received:', data);
       if (data.status === 'pass') {
         setStudentProgress(data);
-        if (data.hierarchicalProgress) {
-          const neetCourse = data.hierarchicalProgress.NEET;
-          if (neetCourse) {
-            setProgressStats({
-              overallProgress: neetCourse.overallProgress || 0,
-              totalTopics: neetCourse.totalLessons || 0,
-              completedTopics: 0
-            });
-          }
-        }
       } else {
-        console.log('No data found for this student');
         setStudentProgress(null);
       }
     } catch (error) {
@@ -124,17 +154,11 @@ const StudentDetails = ({ student, onBack, formatDate }) => {
 
   const fetchAssessmentResults = useCallback(async () => {
     const studentId = student?.id || student?._id;
-    console.log('=== fetchAssessmentResults called ===');
-    console.log('Student ID:', studentId);
-    if (!studentId) {
-      console.log('No student ID available');
-      return;
-    }
+    if (!studentId) return;
     setLoadingAssessment(true);
     setAssessmentError(null);
     try {
       const apiUrl = `${API_BASE_URL}/getStudentAssessmentResults/${studentId}`;
-      console.log('Fetching assessment results from URL:', apiUrl);
       const response = await fetch(apiUrl, {
         method: 'GET',
         credentials: 'include',
@@ -142,7 +166,6 @@ const StudentDetails = ({ student, onBack, formatDate }) => {
       });
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       const data = await response.json();
-      console.log('Assessment results received:', data);
       if (data.status === 'pass') {
         setAssessmentResults(data);
       } else {
@@ -158,22 +181,22 @@ const StudentDetails = ({ student, onBack, formatDate }) => {
   }, [student?.id, student?._id]);
 
   useEffect(() => {
-    console.log('useEffect triggered - fetching assessment results');
     fetchAssessmentResults();
   }, [fetchAssessmentResults]);
+
+  const emptyAnalysis = {
+    hasData: false,
+    assessments: [],
+    strongTopics: [],
+    weakTopics: [],
+    subjectPerformance: {},
+    overallStats: { totalQuestions: 0, totalCorrect: 0, totalWrong: 0, totalSkipped: 0, overallPercentage: 0, totalAssessments: 0 }
+  };
 
   const fetchAssessmentAnalysis = useCallback(async () => {
     const studentId = student?.id || student?._id;
     if (!studentId) {
-      console.log('No student ID available');
-      setAnalysisData({
-        hasData: false,
-        assessments: [],
-        strongTopics: [],
-        weakTopics: [],
-        subjectPerformance: {},
-        overallStats: { totalQuestions: 0, totalCorrect: 0, totalWrong: 0, totalSkipped: 0, overallPercentage: 0, totalAssessments: 0 }
-      });
+      setAnalysisData(emptyAnalysis);
       return;
     }
     setLoadingAnalysis(true);
@@ -184,42 +207,24 @@ const StudentDetails = ({ student, onBack, formatDate }) => {
         headers: { 'Content-Type': 'application/json' }
       });
       const data = await response.json();
-      console.log('Analysis data received:', data);
       if (data.status === 'pass') {
         setAnalysisData(data);
       } else {
         console.error('Analysis API returned error:', data);
-        setAnalysisData({
-          hasData: false,
-          assessments: [],
-          strongTopics: [],
-          weakTopics: [],
-          subjectPerformance: {},
-          overallStats: { totalQuestions: 0, totalCorrect: 0, totalWrong: 0, totalSkipped: 0, overallPercentage: 0, totalAssessments: 0 }
-        });
+        setAnalysisData(emptyAnalysis);
       }
     } catch (error) {
       console.error('Error fetching analysis:', error);
-      setAnalysisData({
-        hasData: false,
-        assessments: [],
-        strongTopics: [],
-        weakTopics: [],
-        subjectPerformance: {},
-        overallStats: { totalQuestions: 0, totalCorrect: 0, totalWrong: 0, totalSkipped: 0, overallPercentage: 0, totalAssessments: 0 }
-      });
+      setAnalysisData(emptyAnalysis);
     } finally {
       setLoadingAnalysis(false);
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [student?.id, student?._id]);
 
   const fetchAnalyticalResults = useCallback(async () => {
     const studentId = student?.id || student?._id;
-    console.log('=== fetchAnalyticalResults called ===');
-    console.log('Student ID:', studentId);
-    console.log('API_BASE_URL:', API_BASE_URL);
     if (!studentId) {
-      console.log('No student ID available');
       setAnalyticalError('No student ID available');
       return;
     }
@@ -227,23 +232,16 @@ const StudentDetails = ({ student, onBack, formatDate }) => {
     setAnalyticalError(null);
     try {
       const apiUrl = `${API_BASE_URL}/getStudentAnalyticalResults/${studentId}`;
-      console.log('Fetching from URL:', apiUrl);
       const response = await fetch(apiUrl, {
         method: 'GET',
         credentials: 'include',
         headers: { 'Content-Type': 'application/json' }
       });
-      console.log('Response status:', response.status);
       if (!response.ok) throw new Error(`HTTP ${response.status}: ${response.statusText}`);
       const data = await response.json();
-      console.log('Analytical results received:', data);
       if (data.status === 'pass') {
         setAnalyticalResults(data);
-        if (data.results && data.results.length > 0) {
-          console.log('First result:', data.results[0]);
-        }
       } else {
-        console.log('API returned non-pass status:', data);
         setAnalyticalResults(null);
         setAnalyticalError(data.message || 'Failed to fetch results');
       }
@@ -257,22 +255,15 @@ const StudentDetails = ({ student, onBack, formatDate }) => {
   }, [student?.id, student?._id]);
 
   useEffect(() => {
-    console.log('useEffect triggered - fetching analytical results');
     fetchAnalyticalResults();
   }, [fetchAnalyticalResults]);
 
   const fetchStudentProgress = useCallback(async () => {
     const studentId = student?.id || student?._id;
-    console.log('=== fetchStudentProgress called ===');
-    console.log('Student ID:', studentId);
-    if (!studentId) {
-      console.log('No student ID available');
-      return;
-    }
+    if (!studentId) return;
     setLoadingProgress(true);
     try {
       const apiUrl = `${API_BASE_URL}/getStudentProgressDynamic/${studentId}`;
-      console.log('Fetching progress from URL:', apiUrl);
       const response = await fetch(apiUrl, {
         method: 'GET',
         credentials: 'include',
@@ -280,21 +271,9 @@ const StudentDetails = ({ student, onBack, formatDate }) => {
       });
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       const data = await response.json();
-      console.log('Progress data received:', data);
       if (data.status === 'pass') {
         setStudentProgress(data);
-        if (data.hierarchicalProgress) {
-          const neetCourse = data.hierarchicalProgress.NEET;
-          if (neetCourse) {
-            setProgressStats({
-              overallProgress: neetCourse.overallProgress || 0,
-              totalTopics: neetCourse.totalLessons || 0,
-              completedTopics: 0
-            });
-          }
-        }
       } else {
-        console.log('No progress found for this student');
         setStudentProgress(null);
       }
     } catch (error) {
@@ -307,29 +286,18 @@ const StudentDetails = ({ student, onBack, formatDate }) => {
 
   const fetchStudySessions = useCallback(async () => {
     const studentId = student?.id || student?._id;
-    console.log('=== fetchStudySessions called ===');
-    console.log('Student ID:', studentId);
-    console.log('API_BASE_URL:', API_BASE_URL);
-    if (!studentId) {
-      console.log('No student ID available');
-      return;
-    }
+    if (!studentId) return;
     setLoadingSessions(true);
     try {
       const apiUrl = `${API_BASE_URL}/getStudentSessions/${studentId}`;
-      console.log('Fetching from URL:', apiUrl);
       const response = await fetch(apiUrl, {
         method: 'GET',
         credentials: 'include',
         headers: { 'Content-Type': 'application/json' }
       });
-      console.log('Response status:', response.status);
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       const data = await response.json();
-      console.log('Data received:', data);
-      console.log('Sessions count:', data.sessions?.length);
       if (data.status === 'pass' && data.sessions) {
-        console.log('Setting', data.sessions.length, 'sessions');
         setStudySessions(data.sessions);
         if (data.statistics) {
           setSessionStats({
@@ -337,6 +305,7 @@ const StudentDetails = ({ student, onBack, formatDate }) => {
             totalMinutes: data.statistics.totalMinutes || 0,
             avgDuration: data.statistics.averageDuration || 0,
             lastLogin: data.statistics.lastLogin,
+            lastLogout: data.statistics.lastLogout,
           });
         }
       }
@@ -347,49 +316,88 @@ const StudentDetails = ({ student, onBack, formatDate }) => {
     }
   }, [student?.id, student?._id]);
 
-  useEffect(() => {
-    console.log('useEffect triggered - fetching student data');
-    fetchStudentData();
-  }, [fetchStudentData]);
+  useEffect(() => { fetchStudentData(); }, [fetchStudentData]);
+  useEffect(() => { fetchStudySessions(); }, [fetchStudySessions]);
+  useEffect(() => { fetchStudentProgress(); }, [fetchStudentProgress]);
 
-  useEffect(() => {
-    console.log('useEffect triggered - fetching sessions');
-    fetchStudySessions();
-  }, [fetchStudySessions]);
-
-  useEffect(() => {
-    console.log('useEffect triggered - fetching progress');
-    fetchStudentProgress();
-  }, [fetchStudentProgress]);
+  // all hooks are above this line
+  if (!student) return null;
 
   const selectedCourseObj = student.selectedCourse || {};
   const selectedCourseKeys = Object.keys(selectedCourseObj).filter(k => Array.isArray(selectedCourseObj[k]));
   const displayCourseKeys = selectedCourseKeys.length > 0
     ? selectedCourseKeys
-    : (student.courseName ? student.courseName.split('&').map(s => s.trim()).filter(k => COURSE_CONFIG[k]) : []);
+    : (student.courseName ? student.courseName.split('&').map(s => s.trim()).filter(Boolean) : []);
   const hasMultipleCourses = displayCourseKeys.length > 1;
 
-  const getStatusColor = (status) => ({
+  // ── Subscription / payment (plan, trial, total paid) ──
+  const enrolledList = Array.isArray(student.enrolledCourses) ? student.enrolledCourses : [];
+  const activeEnrollment =
+    student.activeEnrollment ||
+    enrolledList.find((e) => e.enrollmentId === student.activeCourseId) ||
+    enrolledList.find((e) => e.isActive) ||
+    null;
+
+  // subjects come from the student's enrolled courses in the database
+  const uniq = (arr) => [...new Set(arr.filter(Boolean))];
+  const subjectsFor = (courseKey) => {
+    const match = enrolledList.filter((e) => e.courseName === courseKey || e.coursetype === courseKey);
+    const fromEnrollment = uniq((match.length ? match : enrolledList).flatMap((e) => e.subjects || []));
+    if (fromEnrollment.length) return fromEnrollment;
+    return Array.isArray(student.subjects) ? student.subjects : [];
+  };
+  const modeLabel = student.access?.mode
+    ? student.access.mode.charAt(0).toUpperCase() + student.access.mode.slice(1)
+    : (student.coursetype || 'N/A');
+
+  // trial is only "on" while it is still running; afterwards the paid plan dates apply
+  const trialMsLeft = student.trialEndsAt ? new Date(student.trialEndsAt).getTime() - Date.now() : null;
+  const isTrial = !!student.trialEndsAt && trialMsLeft > 0;
+  const trialLeftText = isTrial ? remainingText(trialMsLeft) : null;
+
+  const paidPlan = activeEnrollment?.plan || (student.plan !== 'trial' ? student.plan : '');
+  const currentPlan = isTrial ? 'trial' : (student.plan || activeEnrollment?.plan);
+  // the label saved with the student (planLabel) wins, then the plans collection, then the raw value
+  const labelFor = (slug) =>
+    slug === 'trial'
+      ? 'Free Trial'
+      : (slug && slug === student.plan && student.planLabel) ? student.planLabel : labelOf(slug);
+  const currentPlanLabel = labelFor(currentPlan) || 'Not specified';
+  const enrolledPlanLabel = paidPlan ? labelFor(paidPlan) : null;
+
+  const totalPaid = (() => {
+    let sum = 0;
+    if (Array.isArray(student.paymentHistory)) {
+      sum = student.paymentHistory.reduce((s, p) => s + toNumber(p.amountPaid), 0);
+    }
+    return sum || toNumber(activeEnrollment?.amountPaid) || toNumber(student.amountPaid);
+  })();
+
+  const lastPayment = Array.isArray(student.paymentHistory) && student.paymentHistory.length
+    ? [...student.paymentHistory].find((p) => toNumber(p.amountPaid) > 0) || null
+    : null;
+
+  const startDateValue = student.startDate || activeEnrollment?.startDate;
+  const endDateValue = student.endDate || activeEnrollment?.endDate;
+
+  const getStatusColor = (st) => ({
     active: '#4CAF50',
     trial: '#FF9800',
     expiring: '#FF5722',
     expired: '#f44336',
+    upcoming: '#2196F3',
     inactive: '#9E9E9E'
-  }[status?.toLowerCase()] || '#757575');
+  }[st?.toLowerCase()] || '#757575');
 
-  const getPlanColor = (plan) => ({
-    trial: '#FF9800',
-    yearly: '#00BCD4',
-    halfyearly: '#9C27B0',
-    quarterly: '#2196F3',
-    monthly: '#4CAF50'
-  }[plan?.toLowerCase()] || '#757575');
+  const getPlanColor = (plan) => (plan === 'trial' ? '#FF9800' : '#2196F3');
 
   const calculateStatus = () => {
-    if (!student.startDate || !student.endDate) return 'inactive';
+    if (isTrial) return 'trial';
+    if (!startDateValue || !endDateValue) return 'inactive';
     const now = new Date();
-    const end = new Date(student.endDate);
-    const start = new Date(student.startDate);
+    const end = new Date(endDateValue);
+    end.setHours(23, 59, 59, 999);
+    const start = new Date(startDateValue);
     if (now < start) return 'upcoming';
     if (now > end) return 'expired';
     const days = Math.ceil((end - now) / (1000 * 60 * 60 * 24));
@@ -397,9 +405,11 @@ const StudentDetails = ({ student, onBack, formatDate }) => {
   };
 
   const calculateDaysRemaining = () => {
-    if (!student.endDate) return null;
+    if (isTrial) return Math.ceil(trialMsLeft / 86400000);
+    if (!endDateValue) return null;
     const now = new Date();
-    const end = new Date(student.endDate);
+    const end = new Date(endDateValue);
+    end.setHours(23, 59, 59, 999);
     if (now > end) return 0;
     return Math.ceil((end - now) / (1000 * 60 * 60 * 24));
   };
@@ -565,9 +575,12 @@ const StudentDetails = ({ student, onBack, formatDate }) => {
   };
 
   const handleExportDetails = () => {
-    const courseSection = displayCourseKeys.length > 0 ? displayCourseKeys.map(key => `\n  ${key} (${getCourseMode(key)}):\n    Standards : ${(selectedCourseObj[key] || []).join(', ') || 'N/A'}\n    Subjects  : ${COURSE_CONFIG[key]?.subjects.join(', ') || 'N/A'}\n`).join('') : `  Course: ${student.courseName || 'N/A'}\n`;
+    const courseSection = displayCourseKeys.length > 0 ? displayCourseKeys.map(key => `\n  ${key} (${modeLabel}):\n    Standards : ${(selectedCourseObj[key] || []).join(', ') || 'N/A'}\n    Subjects  : ${subjectsFor(key).join(', ') || 'N/A'}\n`).join('') : `  Course: ${student.courseName || 'N/A'}\n`;
     const sessionsSection = studySessions.length > 0 ? studySessions.map((session, i) => `\nSession ${i + 1}:\n  Login Time    : ${formatSessionDate(session.loginTime)}\n  Logout Time   : ${formatSessionDate(session.logoutTime)}\n  Duration      : ${formatDuration(session.durationInMinutes)}\n  Session ID    : ${session._id}\n`).join('') : '  No study sessions recorded\n';
-    const details = `Student Details Report\n======================\nID        : ${student.id}\nName      : ${student.firstname} ${student.lastname}\nEmail     : ${student.email}\nPhone     : ${student.mobile || student.phone || 'Not provided'}\nGender    : ${student.gender || 'Not specified'}\nDOB       : ${formatDate(student.dob)}\nCity      : ${student.city || 'Not specified'}\nState     : ${student.state || 'Not specified'}\n\nCourse Information\n------------------\ncoursetype       : ${student.coursetype || 'Not specified'}\ncourseName       : ${student.courseName || 'Not specified'}\nEnrolled Courses (${displayCourseKeys.length}):${courseSection}\nselectedStandard : ${student.selectedStandard?.join(', ') || 'Not specified'}\n\nSubscription Details\n--------------------\nPlan          : ${student.plan || 'Not specified'}\nStatus        : ${status}\nStart Date    : ${formatDate(student.startDate)}\nEnd Date      : ${formatDate(student.endDate)}\nDays Remaining: ${daysRemaining !== null ? daysRemaining : 'N/A'}\n\nStudy Session Statistics\n------------------------\nTotal Sessions   : ${sessionStats.totalSessions}\nTotal Study Time : ${formatDuration(sessionStats.totalMinutes)}\nAverage Duration : ${formatDuration(sessionStats.avgDuration)}\nLast Login       : ${formatSessionDate(sessionStats.lastLogin)}\nLast Logout      : ${formatSessionDate(sessionStats.lastLogout)}\n\nStudy Sessions (${studySessions.length} records)\n------------------\n${sessionsSection}\n\nPayment Information\n-------------------\nMethod     : ${student.paymentMethod || 'Not specified'}\nAmount     : ₹${student.amountPaid || '0'}\nDiscount   : ${student.discountPercentage || '0'}% (₹${student.discountAmount || '0'})\nPayment ID : ${student.paymentId || 'Not specified'}\nPayer ID   : ${student.payerId || 'Not specified'}\nCoupon     : ${student.couponUsed || 'None'}\n\nStudy Preferences\n-----------------\nDaily Hours       : ${student.comfortableDailyHours || 3} hours\nProficiency Level : ${student.severity || 'Not specified'}\n\nPayment History (${student.paymentHistory?.length || 0} records)\n-----------------------------------------------------------------\n${student.paymentHistory?.map((p, i) => `\nPayment ${i + 1}:\n  Date       : ${formatDate(p.date)}\n  Action     : ${p.action || 'N/A'}\n  Plan       : ${p.plan || 'N/A'}\n  Amount     : ₹${p.amountPaid || '0'}\n  Discount   : ${p.discountPercentage || '0'}% (₹${p.discountAmount || '0'})\n  Coupon     : ${p.couponUsed || 'None'}\n  Payment ID : ${p.paymentId || 'N/A'}\n  Payer ID   : ${p.payerId || 'N/A'}\n`).join('\n') || 'No payment history'}\n\nReport Generated: ${new Date().toLocaleString()}`;
+    const trialSection = isTrial
+      ? `Trial          : Yes (${student.trial?.value || ''} ${student.trial?.unit || ''})\nTrial Ends     : ${formatDateTime(student.trialEndsAt)} (${trialLeftText})\nSubscription   : Frozen while trial runs\n`
+      : '';
+    const details = `Student Details Report\n======================\nID        : ${student.id}\nName      : ${student.firstname} ${student.lastname}\nEmail     : ${student.email}\nPhone     : ${student.mobile || student.phone || 'Not provided'}\nGender    : ${student.gender || 'Not specified'}\nDOB       : ${formatDate(student.dob)}\nCity      : ${student.city || 'Not specified'}\nState     : ${student.state || 'Not specified'}\n\nCourse Information\n------------------\ncoursetype       : ${student.coursetype || 'Not specified'}\ncourseName       : ${student.courseName || 'Not specified'}\nEnrolled Courses (${displayCourseKeys.length}):${courseSection}\nselectedStandard : ${student.selectedStandard?.join(', ') || 'Not specified'}\n\nSubscription Details\n--------------------\nPlan          : ${currentPlanLabel}\nStatus        : ${status}\nStart Date    : ${formatDate(startDateValue)}\nEnd Date      : ${formatDate(endDateValue)}\nDays Remaining: ${daysRemaining !== null ? daysRemaining : 'N/A'}\n${trialSection}\nStudy Session Statistics\n------------------------\nTotal Sessions   : ${sessionStats.totalSessions}\nTotal Study Time : ${formatDuration(sessionStats.totalMinutes)}\nAverage Duration : ${formatDuration(sessionStats.avgDuration)}\nLast Login       : ${formatSessionDate(sessionStats.lastLogin)}\nLast Logout      : ${formatSessionDate(sessionStats.lastLogout)}\n\nStudy Sessions (${studySessions.length} records)\n------------------\n${sessionsSection}\n\nPayment Information\n-------------------\nMethod           : ${student.paymentMethod || 'Not specified'}\nTotal Amount Paid: ${formatRupees(totalPaid)}\nDiscount         : ${student.discountPercentage || '0'}% (₹${student.discountAmount || '0'})\nPayment ID       : ${student.paymentId || 'Not specified'}\nPayer ID         : ${student.payerId || 'Not specified'}\nCoupon           : ${student.couponUsed || 'None'}\n\nStudy Preferences\n-----------------\nDaily Hours       : ${student.comfortableDailyHours ?? 'N/A'} hours\nProficiency Level : ${student.severity || 'Not specified'}\n\nPayment History (${student.paymentHistory?.length || 0} records)\n-----------------------------------------------------------------\n${student.paymentHistory?.map((p, i) => `\nPayment ${i + 1}:\n  Date       : ${formatDate(p.date)}\n  Action     : ${p.action || 'N/A'}\n  Plan       : ${p.planLabel || labelOf(p.plan) || 'N/A'}\n  Amount     : ₹${p.amountPaid || '0'}\n  Invoice    : ${p.invoiceNo || 'N/A'}\n  Discount   : ${p.discountPercentage || '0'}% (₹${p.discountAmount || '0'})\n  Coupon     : ${p.couponUsed || 'None'}\n  Payment ID : ${p.paymentId || 'N/A'}\n  Payer ID   : ${p.payerId || 'N/A'}\n`).join('\n') || 'No payment history'}\n\nReport Generated: ${new Date().toLocaleString()}`;
     const blob = new Blob([details], { type: 'text/plain;charset=utf-8;' });
     const link = document.createElement('a');
     link.setAttribute('href', URL.createObjectURL(blob));
@@ -613,11 +626,15 @@ const StudentDetails = ({ student, onBack, formatDate }) => {
   const renderProgress = () => {
     if (loadingProgress) return <div style={{ textAlign: 'center', padding: '20px' }}>Loading...</div>;
     if (!studentProgress?.hasProgress) return <div style={{ textAlign: 'center', padding: '20px', color: '#999' }}>No progress data</div>;
-    const course = studentProgress.hierarchicalProgress?.NEET;
-    if (!course) return <div style={{ textAlign: 'center', padding: '20px', color: '#999' }}>No course data</div>;
-    const standards = course.standards || {};
+    const courses = Object.entries(studentProgress.hierarchicalProgress || {});
+    if (courses.length === 0) return <div style={{ textAlign: 'center', padding: '20px', color: '#999' }}>No course data</div>;
     return (
       <div>
+        {courses.map(([courseName, course]) => {
+          const standards = course.standards || {};
+          return (
+          <div key={courseName}>
+          <h4 style={{ margin: '0 0 10px' }}>🎓 {course.name || courseName}</h4>
         <div style={{ marginBottom: '20px', padding: '15px', background: '#f8f9fa', borderRadius: '8px' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '8px' }}><strong>Overall Progress</strong><strong>{course.overallProgress || 0}%</strong></div>
           <div style={{ background: '#e0e0e0', borderRadius: '10px', height: '10px', overflow: 'hidden' }}><div style={{ width: `${course.overallProgress || 0}%`, height: '100%', background: '#4CAF50', borderRadius: '10px' }} /></div>
@@ -628,9 +645,12 @@ const StudentDetails = ({ student, onBack, formatDate }) => {
           const subjects = standardData.subjects || {};
           return (
             <div key={standard} style={{ marginBottom: '15px', border: '1px solid #e0e0e0', borderRadius: '8px', overflow: 'hidden' }}>
-              <div style={{ background: '#e3f2fd', padding: '10px 15px', cursor: 'pointer', display: 'flex', justifyContent: 'space-between' }} onClick={() => toggleSubject(standard)}><strong>📖 {standard} Standard</strong><span>{expandedSubjects[standard] ? '▼' : '▶'} {standardData.progress || 0}%</span></div>
-              {expandedSubjects[standard] && (<div style={{ padding: '15px' }}>{Object.keys(subjects).map(subjectName => { const subject = subjects[subjectName]; const lessons = subject.lessons || []; const completedCount = subject.completedLessons || 0; return (<div key={subjectName} style={{ marginBottom: '15px' }}><div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '8px' }}><strong>{subjectName}</strong><span style={{ fontSize: '12px' }}>{completedCount}/{subject.totalLessons} lessons ({subject.progress || 0}%)</span></div><div style={{ background: '#e0e0e0', borderRadius: '10px', height: '6px', overflow: 'hidden', marginBottom: '10px' }}><div style={{ width: `${subject.progress || 0}%`, height: '100%', background: '#2196F3', borderRadius: '10px' }} /></div><div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', marginTop: '8px' }}>{lessons.slice(0, 5).map((lesson, idx) => (<span key={idx} style={{ fontSize: '11px', padding: '2px 8px', background: lesson.percentage >= 100 ? '#e8f5e9' : '#f5f5f5', borderRadius: '12px', color: lesson.percentage >= 100 ? '#4CAF50' : '#666' }}>{lesson.name?.substring(0, 25)} {lesson.percentage >= 100 ? '✓' : `${lesson.percentage}%`}</span>))}{lessons.length > 5 && <span style={{ fontSize: '11px', color: '#999' }}>+{lessons.length - 5} more</span>}</div></div>); })}</div>)}
+              <div style={{ background: '#e3f2fd', padding: '10px 15px', cursor: 'pointer', display: 'flex', justifyContent: 'space-between' }} onClick={() => toggleSubject(`${courseName}-${standard}`)}><strong>📖 {standard} Standard</strong><span>{expandedSubjects[`${courseName}-${standard}`] ? '▼' : '▶'} {standardData.progress || 0}%</span></div>
+              {expandedSubjects[`${courseName}-${standard}`] && (<div style={{ padding: '15px' }}>{Object.keys(subjects).map(subjectName => { const subject = subjects[subjectName]; const lessons = subject.lessons || []; const completedCount = subject.completedLessons || 0; return (<div key={subjectName} style={{ marginBottom: '15px' }}><div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '8px' }}><strong>{subjectName}</strong><span style={{ fontSize: '12px' }}>{completedCount}/{subject.totalLessons} lessons ({subject.progress || 0}%)</span></div><div style={{ background: '#e0e0e0', borderRadius: '10px', height: '6px', overflow: 'hidden', marginBottom: '10px' }}><div style={{ width: `${subject.progress || 0}%`, height: '100%', background: '#2196F3', borderRadius: '10px' }} /></div><div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', marginTop: '8px' }}>{lessons.slice(0, 5).map((lesson, idx) => (<span key={idx} style={{ fontSize: '11px', padding: '2px 8px', background: lesson.percentage >= 100 ? '#e8f5e9' : '#f5f5f5', borderRadius: '12px', color: lesson.percentage >= 100 ? '#4CAF50' : '#666' }}>{lesson.name?.substring(0, 25)} {lesson.percentage >= 100 ? '✓' : `${lesson.percentage}%`}</span>))}{lessons.length > 5 && <span style={{ fontSize: '11px', color: '#999' }}>+{lessons.length - 5} more</span>}</div></div>); })}</div>)}
             </div>
+          );
+        })}
+          </div>
           );
         })}
       </div>
@@ -639,7 +659,7 @@ const StudentDetails = ({ student, onBack, formatDate }) => {
 
   const renderPaymentHistory = () => {
     if (!student.paymentHistory || student.paymentHistory.length === 0) return <div className="no-payments">No payment history available</div>;
-    return (<div className="payment-history-list">{student.paymentHistory.map((payment, index) => (<div key={index} className="payment-item"><div className="payment-header"><span className="payment-index">Payment #{index + 1}</span><span className={`payment-action-badge ${payment.action === 'TRIAL_ACTIVATION' ? 'trial' : 'paid'}`}>{payment.action || 'N/A'}</span><span className="payment-date">{formatDate(payment.date)}</span></div><div className="payment-details"><div className="payment-row"><span className="label">Plan:</span><span className="value" style={{ color: getPlanColor(payment.plan), fontWeight: 600 }}>{payment.plan?.toUpperCase() || 'N/A'}</span></div><div className="payment-row"><span className="label">Amount:</span><span className="value amount">₹{payment.amountPaid || '0'}</span></div>{payment.discountPercentage && payment.discountPercentage !== '0' && (<div className="payment-row"><span className="label">Discount:</span><span className="value discount">{payment.discountPercentage}% (₹{payment.discountAmount || '0'})</span></div>)}{payment.couponUsed && payment.couponUsed !== 'NONE' && (<div className="payment-row"><span className="label">Coupon:</span><span className="value coupon-code">{payment.couponUsed}</span></div>)}{payment.payerId && (<div className="payment-row"><span className="label">Payer ID:</span><span className="value payment-id">{payment.payerId}</span></div>)}{payment.paymentId && (<div className="payment-row"><span className="label">Payment ID:</span><span className="value payment-id">{payment.paymentId}</span></div>)}</div></div>))}</div>);
+    return (<div className="payment-history-list">{student.paymentHistory.map((payment, index) => (<div key={index} className="payment-item"><div className="payment-header"><span className="payment-index">Payment #{index + 1}</span><span className={`payment-action-badge ${payment.action === 'TRIAL_ACTIVATION' ? 'trial' : 'paid'}`}>{payment.action || 'N/A'}</span><span className="payment-date">{formatDate(payment.date)}</span></div><div className="payment-details"><div className="payment-row"><span className="label">Plan:</span><span className="value" style={{ color: getPlanColor(payment.plan), fontWeight: 600 }}>{(payment.planLabel || labelOf(payment.plan) || 'N/A').toUpperCase()}</span></div><div className="payment-row"><span className="label">Amount:</span><span className="value amount">₹{payment.amountPaid || '0'}</span></div>{payment.invoiceNo && (<div className="payment-row"><span className="label">Invoice:</span><span className="value payment-id">{payment.invoiceNo}</span></div>)}{payment.discountPercentage && payment.discountPercentage !== '0' && (<div className="payment-row"><span className="label">Discount:</span><span className="value discount">{payment.discountPercentage}% (₹{payment.discountAmount || '0'})</span></div>)}{payment.couponUsed && payment.couponUsed !== 'NONE' && (<div className="payment-row"><span className="label">Coupon:</span><span className="value coupon-code">{payment.couponUsed}</span></div>)}{payment.payerId && (<div className="payment-row"><span className="label">Payer ID:</span><span className="value payment-id">{payment.payerId}</span></div>)}{payment.paymentId && (<div className="payment-row"><span className="label">Payment ID:</span><span className="value payment-id">{payment.paymentId}</span></div>)}</div></div>))}</div>);
   };
 
   const renderCourseCards = () => {
@@ -648,9 +668,8 @@ const StudentDetails = ({ student, onBack, formatDate }) => {
     }
     return displayCourseKeys.map((courseKey, idx) => {
       const standards = selectedCourseObj[courseKey] || student.selectedStandard || [];
-      const config = COURSE_CONFIG[courseKey];
-      const courseMode = getCourseMode(courseKey);
-      return (<div key={courseKey} className="details-card"><div className="card-header"><GraduationCap size={20} /><h3>{courseKey}{hasMultipleCourses && (<span className="course-count-badge">{idx + 1}/{displayCourseKeys.length}</span>)}</h3></div><div className="card-content"><div className="info-row"><span className="info-label">Course Type:</span><span className="info-value">{courseKey}<span className="course-mode"> ({courseMode})</span></span></div><div className="info-row"><span className="info-label">DB coursetype:</span><span className="info-value code">{student.coursetype || 'N/A'}</span></div><div className="info-row"><span className="info-label">Standards:</span><span className="info-value"><div className="tag-list">{standards.length > 0 ? standards.map(s => <span key={s} className="std-tag">{s}</span>) : <span className="no-data">None selected</span>}</div></span></div><div className="info-row"><span className="info-label">Subjects:</span><span className="info-value"><div className="tag-list">{(config?.subjects || []).map(sub => (<span key={sub} className="subject-tag">{sub}</span>))}</div></span></div><div className="info-row"><span className="info-label">Mode:</span><span className="info-value"><Shield size={14} /> {courseMode}</span></div></div></div>);
+      const courseMode = modeLabel;
+      return (<div key={courseKey} className="details-card"><div className="card-header"><GraduationCap size={20} /><h3>{courseKey}{hasMultipleCourses && (<span className="course-count-badge">{idx + 1}/{displayCourseKeys.length}</span>)}</h3></div><div className="card-content"><div className="info-row"><span className="info-label">Course Type:</span><span className="info-value">{courseKey}<span className="course-mode"> ({courseMode})</span></span></div><div className="info-row"><span className="info-label">DB coursetype:</span><span className="info-value code">{student.coursetype || 'N/A'}</span></div><div className="info-row"><span className="info-label">Standards:</span><span className="info-value"><div className="tag-list">{standards.length > 0 ? standards.map(s => <span key={s} className="std-tag">{s}</span>) : <span className="no-data">None selected</span>}</div></span></div><div className="info-row"><span className="info-label">Subjects:</span><span className="info-value"><div className="tag-list">{subjectsFor(courseKey).map(sub => (<span key={sub} className="subject-tag">{sub}</span>))}</div></span></div><div className="info-row"><span className="info-label">Mode:</span><span className="info-value"><Shield size={14} /> {courseMode}</span></div></div></div>);
     });
   };
 
@@ -660,7 +679,7 @@ const StudentDetails = ({ student, onBack, formatDate }) => {
       title: "Basic Information",
       buttons: [
         { id: 'personal', label: '👤 Personal Info', icon: <User size={16} /> },
-        { id: 'neetSection', label: '🧪 NEET', icon: <GraduationCap size={16} /> },
+        { id: 'neetSection', label: '🎓 Course Info', icon: <GraduationCap size={16} /> },
         { id: 'subscription', label: '📅 Subscription', icon: <Calendar size={16} /> },
         { id: 'paymentInfo', label: '💳 Payment Info', icon: <CreditCard size={16} /> },
       ]
@@ -697,7 +716,7 @@ const StudentDetails = ({ student, onBack, formatDate }) => {
   // Helper to determine test type display name
   const getTestTypeDisplay = (assessment) => {
     if (assessment.originalTestType === 'Mock') {
-      if (assessment.subject === 'Full Cumulative Mock Test' || 
+      if (assessment.subject === 'Full Cumulative Mock Test' ||
           assessment.topicName === 'Full Cumulative Mock Test Mock Test') {
         return 'Full Mock';
       }
@@ -709,51 +728,51 @@ const StudentDetails = ({ student, onBack, formatDate }) => {
   // Helper to filter assessments based on active tab
   const getFilteredAssessments = () => {
     const allAssessments = analysisData?.assessments || [];
-    
+
     if (analysisActiveTab === 'all') {
       return allAssessments;
     }
-    
+
     return allAssessments.filter(assessment => {
       const testType = assessment.originalTestType || assessment.testType;
-      
+
       if (analysisActiveTab === 'subjectMock') {
-        return testType === 'Mock' && 
+        return testType === 'Mock' &&
                assessment.subject !== 'Full Cumulative Mock Test' &&
                assessment.topicName !== 'Full Cumulative Mock Test Mock Test';
       }
-      
+
       if (analysisActiveTab === 'fullMock') {
-        return testType === 'Mock' && 
+        return testType === 'Mock' &&
                (assessment.subject === 'Full Cumulative Mock Test' ||
                 assessment.topicName === 'Full Cumulative Mock Test Mock Test');
       }
-      
+
       if (analysisActiveTab === 'pyq') {
         return testType === 'PYQ';
       }
-      
+
       if (analysisActiveTab === 'formula') {
-        return testType === 'Formula' || 
-               testType === 'Formula Practice' || 
+        return testType === 'Formula' ||
+               testType === 'Formula Practice' ||
                testType === 'Formula Assessment';
       }
-      
+
       if (analysisActiveTab === 'lesson') {
-        return testType === 'Assessment' || 
-               testType === 'Unit Test' || 
-               testType === 'Lesson' || 
+        return testType === 'Assessment' ||
+               testType === 'Unit Test' ||
+               testType === 'Lesson' ||
                testType === 'Practice Session' ||
                testType === 'Topic Test' ||
-               (testType !== 'Mock' && 
-                testType !== 'PYQ' && 
-                testType !== 'Formula' && 
-                testType !== 'Formula Practice' && 
+               (testType !== 'Mock' &&
+                testType !== 'PYQ' &&
+                testType !== 'Formula' &&
+                testType !== 'Formula Practice' &&
                 testType !== 'Formula Assessment' &&
                 testType !== 'FullMock' &&
                 testType !== 'SubjectMock');
       }
-      
+
       return false;
     });
   };
@@ -774,12 +793,11 @@ const StudentDetails = ({ student, onBack, formatDate }) => {
           const attemptId = `${baseId}-attempt-${attemptIdx}`;
           const isAttemptExpanded = expandedAttempts[attemptId];
           const attemptPercentage = calculatePercentage(attempt.scoreScored, attempt.totalMarks);
-          // Use status from database
           const attemptPassed = attempt.status === 'pass';
-          
+
           return (
             <div key={attemptIdx} className="attempt-nested-item">
-              <div 
+              <div
                 className={`attempt-nested-header ${isAttemptExpanded ? 'expanded' : ''}`}
                 onClick={() => toggleAttemptExpand(attemptId)}
               >
@@ -821,8 +839,8 @@ const StudentDetails = ({ student, onBack, formatDate }) => {
           <button className="export-details-btn" onClick={handleExportDetails}>
             <Download size={16} /> Export Details
           </button>
-          <button className="export-details-btn" onClick={fetchStudySessions} style={{ background: '#4CAF50' }}>
-            <RefreshCw size={16} /> Refresh Sessions
+          <button className="export-details-btn" onClick={() => { fetchStudentRecord(); fetchStudySessions(); fetchStudentProgress(); }} style={{ background: '#4CAF50' }}>
+            <RefreshCw size={16} /> Refresh
           </button>
         </div>
       </div>
@@ -850,6 +868,9 @@ const StudentDetails = ({ student, onBack, formatDate }) => {
 
         {/* Main Content Area */}
         <div className="main-content-area">
+          {loadingStudent && <div className="loading-sessions">Loading latest details from the database...</div>}
+          {studentError && <div className="no-payments">Could not load the latest details ({studentError}) — showing list data.</div>}
+
           <div className="student-profile-header">
             {student.photo ? (<div className="profile-photo"><img src={student.photo} alt={`${student.firstname} ${student.lastname}`} /></div>) : (<div className="profile-avatar">{student.gender === 'female' ? '👩' : student.gender === 'male' ? '👨' : '👤'}</div>)}
             <div className="profile-info">
@@ -857,8 +878,14 @@ const StudentDetails = ({ student, onBack, formatDate }) => {
               <div className="profile-meta">
                 <span className="student-id">ID: {student.id}</span>
                 <span className="student-email"><Mail size={14} /> {student.email}</span>
-                <span className="status-badge" style={{ backgroundColor: getStatusColor(status) }}>{status.toUpperCase()}{daysRemaining !== null && daysRemaining <= 7 && (<span className="days-count"> ({daysRemaining} days left)</span>)}</span>
-                <span className={`plan-badge plan-${student.plan?.toLowerCase() || 'default'}`}>{student.plan?.toUpperCase() || 'N/A'}</span>
+                <span className="status-badge" style={{ backgroundColor: getStatusColor(status) }}>
+                  {status.toUpperCase()}
+                  {isTrial
+                    ? <span className="days-count"> ({trialLeftText})</span>
+                    : (daysRemaining !== null && daysRemaining <= 7 && (<span className="days-count"> ({daysRemaining} days left)</span>))}
+                </span>
+                <span className={`plan-badge plan-${currentPlan?.toLowerCase() || 'default'}`}>{currentPlanLabel.toUpperCase()}</span>
+                <span className="plan-badge" style={{ backgroundColor: '#2e7d32', color: '#fff' }}><Wallet size={12} /> Paid {formatRupees(totalPaid)}</span>
                 {displayCourseKeys.map(key => (<span key={key} className="course-pill"><GraduationCap size={12} /> {key}</span>))}
               </div>
               {(student.city || student.state) && (<div className="location-info"><MapPin size={14} />{student.city && <span>{student.city}</span>}{student.city && student.state && <span>, </span>}{student.state && <span>{student.state}</span>}</div>)}
@@ -883,13 +910,13 @@ const StudentDetails = ({ student, onBack, formatDate }) => {
               </div>
             )}
 
-            {/* Course Cards (NEET section is included in renderCourseCards) */}
+            {/* Course Cards */}
             {shouldShow('neetSection') && renderCourseCards()}
             {shouldShow('courses') && (
               <div className="details-card full-width">
                 <div className="card-header"><Target size={20} /><h3>Enrolled Course Summary</h3></div>
                 <div className="card-content">
-                  {displayCourseKeys.length > 0 ? (<div className="course-details-grid">{displayCourseKeys.map(courseKey => (<div key={courseKey} className="course-summary-block"><div className="course-summary-title"><GraduationCap size={16} /> {courseKey}<span className={`course-mode-tag ${getCourseMode(courseKey).toLowerCase()}`}>{getCourseMode(courseKey)}</span></div><div className="course-detail-item"><span className="detail-label">Standards:</span><span className="detail-value">{(selectedCourseObj[courseKey] || []).join(', ') || 'N/A'}</span></div><div className="course-detail-item"><span className="detail-label">Subjects:</span><span className="detail-value">{COURSE_CONFIG[courseKey]?.subjects.join(', ') || 'N/A'}</span></div></div>))}<div className="course-detail-item full-width" style={{ marginTop: 16 }}></div></div>) : (<div className="no-payments">No course data available</div>)}
+                  {displayCourseKeys.length > 0 ? (<div className="course-details-grid">{displayCourseKeys.map(courseKey => (<div key={courseKey} className="course-summary-block"><div className="course-summary-title"><GraduationCap size={16} /> {courseKey}<span className={`course-mode-tag ${modeLabel.toLowerCase()}`}>{modeLabel}</span></div><div className="course-detail-item"><span className="detail-label">Standards:</span><span className="detail-value">{(selectedCourseObj[courseKey] || []).join(', ') || 'N/A'}</span></div><div className="course-detail-item"><span className="detail-label">Subjects:</span><span className="detail-value">{subjectsFor(courseKey).join(', ') || 'N/A'}</span></div></div>))}<div className="course-detail-item full-width" style={{ marginTop: 16 }}></div></div>) : (<div className="no-payments">No course data available</div>)}
                 </div>
               </div>
             )}
@@ -899,11 +926,32 @@ const StudentDetails = ({ student, onBack, formatDate }) => {
               <div className="details-card">
                 <div className="card-header"><Calendar size={20} /><h3>Subscription Details</h3></div>
                 <div className="card-content">
-                  <div className="info-row"><span className="info-label">Plan:</span><span className="info-value plan-highlight" style={{ color: getPlanColor(student.plan) }}>{student.plan?.toUpperCase() || 'Not specified'}</span></div>
-                  <div className="info-row"><span className="info-label">Start Date:</span><span className="info-value"><Clock size={16} /> {formatDate(student.startDate)}</span></div>
-                  <div className="info-row"><span className="info-label">End Date:</span><span className="info-value"><Clock size={16} /> {formatDate(student.endDate)}</span></div>
-                  <div className="info-row"><span className="info-label">Days Remaining:</span><span className={`info-value highlight ${daysRemaining <= 7 ? 'warning' : ''} ${daysRemaining === 0 ? 'expired' : ''}`}>{daysRemaining !== null ? daysRemaining : 'N/A'}{daysRemaining > 0 && ' days'}{daysRemaining === 0 && ' (Expired)'}</span></div>
+                  <div className="info-row"><span className="info-label">Plan:</span><span className="info-value plan-highlight" style={{ color: getPlanColor(currentPlan) }}>{currentPlanLabel}</span></div>
+                  {isTrial && enrolledPlanLabel && (
+                    <div className="info-row"><span className="info-label">Starts after trial:</span><span className="info-value">{enrolledPlanLabel}</span></div>
+                  )}
+                  {isTrial ? (
+                    <>
+                      <div className="info-row"><span className="info-label">Trial Ends:</span><span className="info-value"><Clock size={16} /> {formatDateTime(student.trialEndsAt)}</span></div>
+                      <div className="info-row"><span className="info-label">Trial Duration:</span><span className="info-value">{student.trial?.value ? `${student.trial.value} ${student.trial.unit}` : 'N/A'}</span></div>
+                      <div className="info-row"><span className="info-label">Time Left:</span><span className="info-value highlight warning">{trialLeftText}</span></div>
+                      <div className="info-row"><span className="info-label">Subscription:</span><span className="info-value" style={{ color: '#e65100', fontWeight: 600 }}><Lock size={16} /> Frozen while trial runs</span></div>
+                      {paidPlan && (
+                        <>
+                          <div className="info-row"><span className="info-label">Plan Start:</span><span className="info-value"><Clock size={16} /> {formatDate(startDateValue)}</span></div>
+                          <div className="info-row"><span className="info-label">Plan End:</span><span className="info-value"><Clock size={16} /> {formatDate(endDateValue)}</span></div>
+                        </>
+                      )}
+                    </>
+                  ) : (
+                    <>
+                      <div className="info-row"><span className="info-label">Start Date:</span><span className="info-value"><Clock size={16} /> {formatDate(startDateValue)}</span></div>
+                      <div className="info-row"><span className="info-label">End Date:</span><span className="info-value"><Clock size={16} /> {formatDate(endDateValue)}</span></div>
+                      <div className="info-row"><span className="info-label">Days Remaining:</span><span className={`info-value highlight ${daysRemaining <= 7 ? 'warning' : ''} ${daysRemaining === 0 ? 'expired' : ''}`}>{daysRemaining !== null ? daysRemaining : 'N/A'}{daysRemaining > 0 && ' days'}{daysRemaining === 0 && ' (Expired)'}</span></div>
+                    </>
+                  )}
                   <div className="info-row"><span className="info-label">Status:</span><span className="info-value status-text" style={{ color: getStatusColor(status) }}>{status.toUpperCase()}</span></div>
+                  <div className="info-row"><span className="info-label">Amount Paid:</span><span className="info-value amount-paid">{formatRupees(totalPaid)}</span></div>
                 </div>
               </div>
             )}
@@ -913,12 +961,18 @@ const StudentDetails = ({ student, onBack, formatDate }) => {
               <div className="details-card">
                 <div className="card-header"><CreditCard size={20} /><h3>Payment Information</h3></div>
                 <div className="card-content">
+                  <div className="info-row"><span className="info-label">Total Amount Paid:</span><span className="info-value amount-paid">{formatRupees(totalPaid)}</span></div>
+                  {lastPayment && (
+                    <div className="info-row"><span className="info-label">Last Payment:</span><span className="info-value">{formatRupees(toNumber(lastPayment.amountPaid))} on {formatDate(lastPayment.date)}</span></div>
+                  )}
+                  {lastPayment?.invoiceNo && (
+                    <div className="info-row"><span className="info-label">Invoice No:</span><span className="info-value code">{lastPayment.invoiceNo}</span></div>
+                  )}
                   <div className="info-row"><span className="info-label">Payment Method:</span><span className="info-value">{student.paymentMethod || 'Not specified'}</span></div>
-                  <div className="info-row"><span className="info-label">Amount Paid:</span><span className="info-value amount-paid">₹{student.amountPaid || '0'}</span></div>
                   {student.discountAmount && student.discountAmount !== '0' && (<div className="info-row"><span className="info-label">Discount Amount:</span><span className="info-value discount-amount">₹{student.discountAmount}</span></div>)}
                   {student.discountPercentage && student.discountPercentage !== '0' && (<div className="info-row"><span className="info-label">Discount %:</span><span className="info-value discount-percent"><Percent size={16} /> {student.discountPercentage}%</span></div>)}
                   {student.couponUsed && student.couponUsed !== 'NONE' && (<div className="info-row"><span className="info-label">Coupon:</span><span className="info-value coupon-info"><Tag size={16} /> {student.couponUsed}</span></div>)}
-                  <div className="info-row"><span className="info-label">Payment ID:</span><span className="info-value code">{student.paymentId || 'Not specified'}</span></div>
+                  <div className="info-row"><span className="info-label">Payment ID:</span><span className="info-value code">{lastPayment?.paymentId || activeEnrollment?.paymentId || student.paymentId || 'Not specified'}</span></div>
                   <div className="info-row"><span className="info-label">Payer ID:</span><span className="info-value code">{student.payerId || 'Not specified'}</span></div>
                   <div className="info-row"><span className="info-label">Total Payments:</span><span className="info-value highlight">{student.paymentHistory?.length || 0}</span></div>
                 </div>
@@ -930,11 +984,11 @@ const StudentDetails = ({ student, onBack, formatDate }) => {
               <div className="details-card">
                 <div className="card-header"><BarChart size={20} /><h3>Study Preferences</h3></div>
                 <div className="card-content">
-                  <div className="info-row"><span className="info-label">Daily Hours:</span><span className="info-value highlight"><Clock size={16} /> {student.comfortableDailyHours || 3} hours</span></div>
+                  <div className="info-row"><span className="info-label">Daily Hours:</span><span className="info-value highlight"><Clock size={16} /> {student.comfortableDailyHours ?? 'N/A'} hours</span></div>
                   <div className="info-row"><span className="info-label">Proficiency:</span><span className="info-value severity-level">{student.severity || 'Not specified'}{student.severity && (<span className="severity-indicator" style={{ backgroundColor: student.severity.includes('Expert') ? '#2196F3' : student.severity.includes('Proficient') ? '#4CAF50' : student.severity.includes('Competent') ? '#8BC34A' : '#FF9800' }}></span>)}</span></div>
                   <div className="info-row"><span className="info-label">Enrolled Courses:</span><span className="info-value"><div className="tag-list">{displayCourseKeys.map(k => (<span key={k} className="course-tag">{k}</span>))}</div></span></div>
                   <div className="info-row"><span className="info-label">All Standards:</span><span className="info-value"><Layers size={16} /> {student.selectedStandard?.join(', ') || 'N/A'}</span></div>
-                  <div className="info-row"><span className="info-label">Learning Mode:</span><span className="info-value"><Shield size={16} /> {getCourseMode(student.coursetype)}</span></div>
+                  <div className="info-row"><span className="info-label">Learning Mode:</span><span className="info-value"><Shield size={16} /> {modeLabel}</span></div>
                 </div>
               </div>
             )}
@@ -947,6 +1001,7 @@ const StudentDetails = ({ student, onBack, formatDate }) => {
                   <div className="info-row"><span className="info-label">Student ID:</span><span className="info-value student-id-display">{student.id}</span></div>
                   <div className="info-row"><span className="info-label">DB coursetype:</span><span className="info-value code">{student.coursetype || 'N/A'}</span></div>
                   <div className="info-row"><span className="info-label">DB courseName:</span><span className="info-value code">{student.courseName || 'N/A'}</span></div>
+                  <div className="info-row"><span className="info-label">Enrollment ID:</span><span className="info-value code">{activeEnrollment?.enrollmentId || student.activeCourseId || 'N/A'}</span></div>
                   <div className="info-row"><span className="info-label">DB Class:</span><span className="info-value class-name">{student._class || 'Not specified'}</span></div>
                   <div className="info-row"><span className="info-label">Photo:</span><span className="info-value">{student.photo ? (<><CheckCircle size={16} color="#4CAF50" /> Yes<button className="view-photo-btn" onClick={() => window.open(student.photo, '_blank')}>View</button></>) : (<><XCircle size={16} color="#f44336" /> No</>)}</span></div>
                   <div className="info-row"><span className="info-label">Account:</span><span className="info-value">{student._class ? <span className="active-status"><CheckCircle size={16} color="#4CAF50" /> Registered</span> : <span className="inactive-status"><AlertCircle size={16} color="#FF9800" /> Not Registered</span>}</span></div>
@@ -1007,22 +1062,22 @@ const StudentDetails = ({ student, onBack, formatDate }) => {
                 🧪 Formula Tests ({analysisData?.assessments?.filter(a => a.originalTestType === 'Formula' || a.testType === 'Formula' || a.testType === 'Formula Practice' || a.testType === 'Formula Assessment').length || 0})
               </button>
               <button className={`tab-btn ${analysisActiveTab === 'lesson' ? 'active' : ''}`} onClick={() => setAnalysisActiveTab('lesson')}>
-                📖 Lesson Assessments ({analysisData?.assessments?.filter(a => 
-                  a.originalTestType === 'Assessment' || 
-                  a.testType === 'Assessment' || 
-                  a.testType === 'Unit Test' || 
-                  a.testType === 'Lesson' || 
+                📖 Lesson Assessments ({analysisData?.assessments?.filter(a =>
+                  a.originalTestType === 'Assessment' ||
+                  a.testType === 'Assessment' ||
+                  a.testType === 'Unit Test' ||
+                  a.testType === 'Lesson' ||
                   a.testType === 'Practice Session' ||
                   a.testType === 'Topic Test' ||
-                  (a.originalTestType !== 'Mock' && 
-                   a.originalTestType !== 'PYQ' && 
+                  (a.originalTestType !== 'Mock' &&
+                   a.originalTestType !== 'PYQ' &&
                    a.originalTestType !== 'Formula' &&
                    a.originalTestType !== 'FullMock' &&
                    a.originalTestType !== 'SubjectMock' &&
-                   a.testType !== 'Mock' && 
-                   a.testType !== 'PYQ' && 
-                   a.testType !== 'Formula' && 
-                   a.testType !== 'Formula Practice' && 
+                   a.testType !== 'Mock' &&
+                   a.testType !== 'PYQ' &&
+                   a.testType !== 'Formula' &&
+                   a.testType !== 'Formula Practice' &&
                    a.testType !== 'Formula Assessment')
                 ).length || 0})
               </button>
@@ -1042,7 +1097,7 @@ const StudentDetails = ({ student, onBack, formatDate }) => {
                     const filteredAssessments = getFilteredAssessments();
                     return filteredAssessments.length === 0 ? (
                       <div className="no-data-message">
-                        <p>No {analysisActiveTab === 'subjectMock' ? 'Subject Mock' : 
+                        <p>No {analysisActiveTab === 'subjectMock' ? 'Subject Mock' :
                               analysisActiveTab === 'fullMock' ? 'Full Mock' :
                               analysisActiveTab === 'pyq' ? 'PYQ' :
                               analysisActiveTab === 'formula' ? 'Formula' :
@@ -1073,7 +1128,6 @@ const StudentDetails = ({ student, onBack, formatDate }) => {
                             </thead>
                             <tbody>
                               {filteredAssessments.map((assessment, idx) => {
-                                // Use status from database
                                 const isPassed = assessment.status === 'pass';
                                 const isExpanded = expandedRows[`${analysisActiveTab}-${idx}`];
                                 const percentage = calculatePercentage(assessment.scoreScored, assessment.totalMarks);
@@ -1135,7 +1189,7 @@ const StudentDetails = ({ student, onBack, formatDate }) => {
             </div>
             <div className="modal-footer">
               <button className="close-modal-btn" onClick={() => setShowAnalysisModal(false)}>Close</button>
-            </div>    
+            </div>
           </div>
         </div>
       )}
