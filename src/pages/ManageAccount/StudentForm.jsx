@@ -130,6 +130,25 @@ const addMonths = (dateStr, months) => {
     return localDateString(d);
 };
 
+// ── Default end date for exam plans ──
+// A plan whose name has "NEET" and a year ("NEET 2027 🚀", "NEET 2028") ends on 15 May of that year.
+// It is only a default: the End Date field stays editable. To add another exam, e.g. JEE, add a line in EXAM_END_MMDD.
+const EXAM_END_MMDD = { neet: '05-15' };
+
+const examEndFor = (label) => {
+    const text = String(label || '');
+    const year = /(20\d{2})/.exec(text);
+    if (!year) return '';
+    const exam = Object.keys(EXAM_END_MMDD).find(k => new RegExp(k, 'i').test(text));
+    return exam ? `${year[1]}-${EXAM_END_MMDD[exam]}` : '';
+};
+
+// only accept a real yyyy-mm-dd date from the plans collection (not text like "NEET 2027 exam")
+const validDate = (v) => {
+    const m = /^\d{4}-\d{2}-\d{2}/.exec(String(v || ''));
+    return m ? m[0] : '';
+};
+
 // turn raw database errors into something an admin can act on
 const friendlyError = (msg) => {
     const m = String(msg || '');
@@ -409,7 +428,7 @@ const StudentForm = ({ student, onClose, onSave, mode, prefill }) => {
     const planDef = planMode === 'manual'
         ? (Number(manualMonths) > 0 ? { months: Math.floor(Number(manualMonths)) } : null)
         : dbPlan
-            ? { days: dbPlan.durationDays, validUntil: dbPlan.validUntil }
+            ? { days: dbPlan.durationDays, validUntil: dbPlan.validUntil, examEnd: examEndFor(dbPlan.label) }
             : null;
 
     const switchPlanMode = (next) => {
@@ -457,7 +476,7 @@ const StudentForm = ({ student, onClose, onSave, mode, prefill }) => {
     const autoEnd = planDef
         ? (planDef.months
             ? addMonths(effectiveStart, planDef.months)
-            : (planDef.validUntil || (planDef.days ? addDays(effectiveStart, planDef.days) : '')))
+            : (validDate(planDef.validUntil) || (planDef.days ? addDays(effectiveStart, planDef.days) : '') || planDef.examEnd || ''))
         : '';
 
     const effectiveEnd = trialOnly
@@ -1030,7 +1049,9 @@ const StudentForm = ({ student, onClose, onSave, mode, prefill }) => {
                                     {planDef && autoEnd
                                         ? (planMode === 'manual'
                                             ? 'Calculated from the package months — you can edit it'
-                                            : 'Taken from the selected plan — you can edit it')
+                                            : (planDef.examEnd && autoEnd === planDef.examEnd
+                                                ? 'Default: 15 May of the NEET year — you can edit it'
+                                                : 'Taken from the selected plan — you can edit it'))
                                         : 'This plan has no validity set — enter the expiry date (or set it in the Plans page)'}
                                 </small>
                             </div>

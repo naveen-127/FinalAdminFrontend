@@ -136,8 +136,7 @@
   font-weight: 700;
   color: #fff;
 }
-.plan-badge   { text-transform: capitalize; }
-.status-badge { letter-spacing: 0.4px; text-transform: uppercase; } /* colour set inline via getStatusColor() */
+.plan-badge   { text-transform: capitalize; background: #6366f1; }.status-badge { letter-spacing: 0.4px; text-transform: uppercase; } /* colour set inline via getStatusColor() */
 .days-count   { font-size: 9px; opacity: 0.9; }
 
 .plan-trial      { background: #f59e0b; }

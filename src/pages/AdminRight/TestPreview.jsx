@@ -1,14 +1,37 @@
 // src/pages/AdminRight/TestPreview.jsx
 // "Test Preview" box (shown when a test is selected)
-import React from "react";
+import React, { useState } from "react";
 import { parseTextWithFormulas } from "../../utils/renderMathText";
 
 export default function TestPreview({ ctx }) {
-  const { selectedTest, handleEditTest, handleDeleteTest } = ctx;
+  const { selectedTest, handleEditTest, handleDeleteQuestion } = ctx;
+  const [isBusy, setIsBusy] = useState(false);
+
+  // all questions of the selected test
+  const allQuestions =
+    selectedTest.questionsList || selectedTest.questions || [];
+
+  const onEditQuestion = (idx) => {
+    handleEditTest(selectedTest, idx);
+    // bring the edit form into view
+    setTimeout(() => {
+      document
+        .querySelector(".test-form")
+        ?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }, 300);
+  };
+
+  const onDeleteQuestion = async (idx) => {
+    try {
+      setIsBusy(true);
+      await handleDeleteQuestion(selectedTest, idx);
+    } finally {
+      setIsBusy(false);
+    }
+  };
 
   return (
     <div className="test-detail-box" style={{ marginTop: "20px" }}>
-      {/* 🔄 Refresh Button Added Here */}
       <h4>🧾 Test Preview</h4>
       <p>
         <strong>Name:</strong>{" "}
@@ -17,6 +40,21 @@ export default function TestPreview({ ctx }) {
       <p>
         <strong>Pass Percentage:</strong>{" "}
         {selectedTest.marks || selectedTest.passPercentage}%
+      </p>
+
+      <p>
+        <strong>Total Questions:</strong>{" "}
+        <span
+          style={{
+            background: "#e8f5e9",
+            color: "#2e7d32",
+            padding: "2px 10px",
+            borderRadius: "12px",
+            fontWeight: "bold",
+          }}
+        >
+          {allQuestions.length}
+        </span>
       </p>
 
       {selectedTest.tags && selectedTest.tags.length > 0 && (
@@ -47,15 +85,11 @@ export default function TestPreview({ ctx }) {
       )}
 
       <h5 style={{ marginTop: "15px" }}>
-        <strong>Questions:</strong>
+        <strong>Questions ({allQuestions.length}):</strong>
       </h5>
 
       <ol>
-        {(
-          selectedTest.questionsList ||
-          selectedTest.questions ||
-          []
-        ).map((q, idx) => {
+        {allQuestions.map((q, idx) => {
           // ✅ Safely get question images - only string URLs
           const questionImages = (q.questionImages || []).filter(
             (img) =>
@@ -133,6 +167,36 @@ export default function TestPreview({ ctx }) {
                 boxShadow: "0 1px 4px rgba(0,0,0,0.05)",
               }}
             >
+              {/* Per-question Edit / Delete */}
+              <div
+                style={{
+                  display: "flex",
+                  justifyContent: "flex-end",
+                  gap: "16px",
+                  marginBottom: "8px",
+                }}
+              >
+                <button
+                  type="button"
+                  className="edit-btn"
+                  disabled={isBusy}
+                  onClick={() => onEditQuestion(idx)}
+                  title={`Edit Q${idx + 1}`}
+                >
+                  ✏️ Edit Q{idx + 1}
+                </button>
+
+                <button
+                  type="button"
+                  className="delete-btn"
+                  disabled={isBusy}
+                  onClick={() => onDeleteQuestion(idx)}
+                  title={`Delete Q${idx + 1}`}
+                >
+                  🗑️ Delete Q{idx + 1}
+                </button>
+              </div>
+
               {/* Question */}
               <p>
                 <strong>Q{idx + 1}.</strong>{" "}
@@ -289,7 +353,6 @@ export default function TestPreview({ ctx }) {
                 </div>
               )}
 
-
               {q.tags && q.tags.length > 0 && (
                 <div style={{ marginTop: '8px' }}>
                   <small style={{ color: '#666', fontSize: '12px' }}>
@@ -317,24 +380,6 @@ export default function TestPreview({ ctx }) {
           );
         })}
       </ol>
-
-      {/* Edit / Delete Buttons */}
-      <div style={{ marginTop: "15px" }}>
-        <button
-          className="edit-btn"
-          onClick={() => handleEditTest(selectedTest)}
-        >
-          ✏️ Edit All
-        </button>
-
-        <button
-          className="delete-btn"
-          onClick={() => handleDeleteTest(selectedTest)}
-          style={{ marginLeft: "10px" }}
-        >
-          🗑️ Delete All
-        </button>
-      </div>
     </div>
   );
 }

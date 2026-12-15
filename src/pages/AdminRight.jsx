@@ -1,9 +1,10 @@
-import React from "react";
+import React, { useState } from "react";
 import { Navigate } from "react-router-dom";
 import parse from "html-react-parser";
 import "katex/dist/katex.min.css";
 import { FaCheckCircle } from "react-icons/fa";
 import "./AdminRight.css";
+import { API_BASE_URL } from "../config";
 
 import useAdminRightState from "./AdminRight/useAdminRightState";
 import useAdminRightData from "./AdminRight/useAdminRightData";
@@ -16,6 +17,7 @@ import useTestHandlers from "./AdminRight/useTestHandlers";
 
 import LeftPanel from "./AdminRight/LeftPanel";
 import RightPanel from "./AdminRight/RightPanel";
+
 const AdminRight = () => {
   // 1. all state
   const s = useAdminRightState();
@@ -48,8 +50,87 @@ const AdminRight = () => {
 
   const {
     examTitle, subjectName, standard,
-    currentLanguage,
+    currentLanguage, courseName, targetSubject,
   } = s;
+
+  // ---------------- Excel import ----------------
+  const [isImporting, setIsImporting] = useState(false);
+
+  const sendExcel = async (file, dryRun) => {
+    const fd = new FormData();
+    fd.append("file", file);
+    fd.append("dbname", courseName);
+    fd.append("subjectName", targetSubject);      // collection (Physics / Physics_ta)
+    fd.append("subjectFilter", subjectName);      // only Excel rows of this subject
+    if (standard) fd.append("standard", standard);
+    fd.append("language", currentLanguage === "ta" ? "Tamil" : "English");
+    fd.append("dryRun", dryRun);
+
+    const res = await fetch(`${API_BASE_URL}/importQuestionsExcel`, {
+      method: "POST",
+      credentials: "include",
+      body: fd,
+    });
+    const json = await res.json();
+    if (!res.ok || json.status === "error") {
+      throw new Error(json.message || `HTTP ${res.status}`);
+    }
+    return json;
+  };
+
+  const handleExcelImport = async (e) => {
+    const file = e.target.files[0];
+    e.target.value = ""; // allow picking the same file again
+    if (!file) return;
+
+    try {
+      setIsImporting(true);
+
+      // Step 1: preview only (nothing is saved)
+      const preview = await sendExcel(file, true);
+
+      let msg =
+        `Subject: ${subjectName}\n` +
+        `Questions in Excel for this subject: ${preview.rowsRead}\n` +
+        `Matched to existing lessons: ${preview.matched}\n` +
+        `Will be added: ${preview.toAdd}` +
+        (preview.duplicates ? `   (duplicates skipped: ${preview.duplicates})` : "") +
+        `\n\n${(preview.plan || []).join("\n")}`;
+
+      if (preview.notFound && preview.notFound.length > 0) {
+        msg +=
+          `\n\n⚠️ LESSON NOT FOUND (these will NOT be imported):\n` +
+          preview.notFound.join("\n");
+      }
+      if (preview.skipped && preview.skipped.length > 0) {
+        msg +=
+          `\n\nSkipped (${preview.skipped.length}):\n` +
+          preview.skipped.slice(0, 10).join("\n");
+      }
+
+      if (preview.toAdd === 0) {
+        alert(msg + "\n\nNothing to import.");
+        return;
+      }
+
+      const ok = window.confirm(msg + "\n\nImport these questions now?");
+      if (!ok) return;
+
+      // Step 2: real import
+      const result = await sendExcel(file, false);
+      alert(
+        `✅ Import done.\nAdded: ${result.added}\n` +
+          `Duplicates skipped: ${result.duplicates}\n` +
+          `Lessons not found: ${(result.notFound || []).length}`
+      );
+      getAllData(); // refresh the lessons tree
+    } catch (err) {
+      console.error("Excel import failed:", err);
+      alert(`❌ Import failed: ${err.message}`);
+    } finally {
+      setIsImporting(false);
+    }
+  };
 
   return (
     <div className="adminright-container">
@@ -89,6 +170,29 @@ const AdminRight = () => {
         >
           தமிழ் (Tamil)
         </button>
+      </div>
+
+      {/* Excel question import */}
+      <div
+        style={{
+          margin: "10px 0 15px 0",
+          padding: "10px 12px",
+          border: "1px dashed #28a745",
+          borderRadius: "6px",
+          display: "flex",
+          alignItems: "center",
+          gap: "12px",
+          flexWrap: "wrap",
+        }}
+      >
+        <strong>📥 Import {subjectName} questions from Excel (.xlsx):</strong>
+        <input
+          type="file"
+          accept=".xlsx"
+          disabled={isImporting}
+          onChange={handleExcelImport}
+        />
+        {isImporting && <span>⏳ Please wait...</span>}
       </div>
 
       <div className="adminright-grid">

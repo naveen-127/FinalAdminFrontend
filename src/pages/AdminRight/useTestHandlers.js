@@ -590,7 +590,7 @@ export default function useTestHandlers(s, getAllData) {
     }
   };
 
-  const handleEditTest = async (test) => {
+const handleEditTest = async (test, startIndex = 0) => {
     if (!test) return;
 
     console.log("🎯 Starting edit mode for test:", test.testName || test.name);
@@ -669,9 +669,12 @@ export default function useTestHandlers(s, getAllData) {
       setQuestions(formattedQuestions);
 
       // Set first question as current for editing
+         // Open the question the user clicked (default: first)
       if (formattedQuestions.length > 0) {
-        setCurrentQuestion(formattedQuestions[0]);
-        setEditingQuestionIndex(0);
+        const safeIndex =
+          startIndex >= 0 && startIndex < formattedQuestions.length ? startIndex : 0;
+        setCurrentQuestion(formattedQuestions[safeIndex]);
+        setEditingQuestionIndex(safeIndex);
       }
 
       console.log("✅ All questions loaded for editing:", formattedQuestions);
@@ -748,7 +751,96 @@ export default function useTestHandlers(s, getAllData) {
       alert(`Failed to delete test: ${err.message}`);
     }
   };
+  // 🔹 Delete ONE question from a test
+  const handleDeleteQuestion = async (test, questionIndex) => {
+    if (!test) return;
 
+    const list = test.questionsList || test.questions || [];
+    const target = list[questionIndex];
+    if (!target) {
+      alert("Question not found.");
+      return;
+    }
+
+    const testNameToUpdate = test.testName || test.name;
+    if (!testNameToUpdate) {
+      alert("Test name not found.");
+      return;
+    }
+    if (!lastClicked || !firstClicked) {
+      alert("Please click the lesson in the left list once more, then try again.");
+      return;
+    }
+
+    const snippet = (target.question || target.text || "").slice(0, 90);
+    const confirmed = window.confirm(
+      `Delete Q${questionIndex + 1} from "${testNameToUpdate}"?\n\n"${snippet}..."\n\nThis cannot be undone.`
+    );
+    if (!confirmed) return;
+
+    try {
+      // keep every other question exactly as stored
+      const remaining = list
+        .filter((_, i) => i !== questionIndex)
+        .map((q) => ({
+          question: q.question || q.text || "",
+          questionImages: Array.isArray(q.questionImages) ? q.questionImages : [],
+          explanation: q.explanation || "",
+          solutionImages: Array.isArray(q.solutionImages) ? q.solutionImages : [],
+          option1: q.option1 || "",
+          option1Image: q.option1Image || null,
+          option2: q.option2 || "",
+          option2Image: q.option2Image || null,
+          option3: q.option3 || "",
+          option3Image: q.option3Image || null,
+          option4: q.option4 || "",
+          option4Image: q.option4Image || null,
+          correctIndex: typeof q.correctIndex === "number" ? q.correctIndex : 0,
+          rows: q.rows || 0,
+          cols: q.cols || 0,
+          tableData: Array.isArray(q.tableData) ? q.tableData : [],
+          tags: Array.isArray(q.tags) ? q.tags : [],
+        }));
+
+      const testData = {
+        dbname: courseName,
+        rootId: firstClicked,
+        parentId: lastClicked,
+        subjectName: targetSubject,
+        testName: testNameToUpdate,
+        unitName: test.unitName || selectedUnit,
+        marks: parseInt(test.marks || test.passPercentage) || 100,
+        questionsList: remaining,
+        tags: Array.isArray(test.tags) ? test.tags : [],
+      };
+
+      const url = `${API_BASE_URL}/updateQuestion/${lastClicked}/${encodeURIComponent(testNameToUpdate)}`;
+
+      const res = await fetch(url, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(testData),
+      });
+
+      if (!res.ok) {
+        const errorMsg = await res.text();
+        throw new Error(`${res.status} - ${errorMsg}`);
+      }
+
+      // show the new list right away
+      setSelectedTest({
+        ...test,
+        questionsList: remaining,
+        questions: remaining,
+      });
+
+      await getAllData();
+      alert(`✅ Q${questionIndex + 1} deleted. ${remaining.length} questions left.`);
+    } catch (err) {
+      console.error("❌ Delete question failed:", err);
+      alert(`Failed to delete question: ${err.message}`);
+    }
+  };
   const changeTestToFrontend = (realTest) => {
     console.log("🔄 Converting real test to frontend format:", realTest);
 
@@ -779,6 +871,7 @@ export default function useTestHandlers(s, getAllData) {
     handleUpdateTest,
     handleEditTest,
     handleDeleteTest,
+        handleDeleteQuestion, 
     changeTestToFrontend,
   };
 }

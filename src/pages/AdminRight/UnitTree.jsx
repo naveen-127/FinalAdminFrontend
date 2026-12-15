@@ -243,7 +243,7 @@ export default function UnitTree({ ctx, units, parentPath = "" }) {
                                 textAlign: "left"
                               }}
                             >
-                              📝 {test.testName} {isLesson ? "- Assessment" : ""}
+                             📝 {test.testName} {isLesson ? "- Assessment" : ""} ({(test.questionsList || []).length})
                             </button>
 
                             {/* TEST MOVE BUTTONS */}
