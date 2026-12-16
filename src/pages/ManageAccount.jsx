@@ -4,7 +4,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { API_BASE_URL } from '../config';
 import { loadCurrentUser } from '../utils/access';
 import { MANAGE_SERVICE_IDS, parseServices, hasFullAccess } from './ManageAccount/services';
-import { User, Image as ImageIcon, BookOpen, Tag, CalendarClock, CalendarDays } from 'lucide-react';
+import { User, Image as ImageIcon, BookOpen, Tag, CalendarClock, CalendarDays, Unlock } from 'lucide-react';
 
 import Support from './ManageAccount/Support';
 import People from './ManageAccount/PeopleEnquiry';
@@ -18,21 +18,23 @@ import Blogs from './ManageAccount/Blogs';
 import Plans from './ManageAccount/Plans';
 import TeacherAvailability from './ManageAccount/TeacherAvailability';
 import TestSlots from './ManageAccount/TestSlots';
+import LessonAccess from './ManageAccount/LessonAccess';
 
 // Every section + its sidebar label (order = sidebar order)
 const NAV_ITEMS = [
-  { id: 'teachers',     label: 'Manage Staff' },
-  { id: 'availability', label: 'Teacher Availability', icon: <CalendarClock size={18} /> },
-  { id: 'students',     label: 'Manage Students' },
-  { id: 'test-slots',   label: 'Test Slots',    icon: <CalendarDays size={18} /> },
-  { id: 'support',      label: 'Support Tickets' },
-  { id: 'people',       label: 'People Tickets' },
-  { id: 'coupons',      label: 'Coupons' },
-  { id: 'assign-class', label: 'Assign Classes' },
-  { id: 'media',        label: 'Media Manager', icon: <ImageIcon size={18} /> },
-  { id: 'visitors',     label: 'Visitors',      icon: <User size={18} /> },
-  { id: 'blogs',        label: 'Blogs',         icon: <BookOpen size={18} /> },
-  { id: 'plans',        label: 'Plans',         icon: <Tag size={18} /> },
+  { id: 'teachers',      label: 'Manage Staff' },
+  { id: 'availability',  label: 'Teacher Availability', icon: <CalendarClock size={18} /> },
+  { id: 'students',      label: 'Manage Students' },
+  { id: 'lesson-access', label: 'Unlock Lessons', icon: <Unlock size={18} /> },
+  { id: 'test-slots',    label: 'Test Slots',    icon: <CalendarDays size={18} /> },
+  { id: 'support',       label: 'Support Tickets' },
+  { id: 'people',        label: 'People Tickets' },
+  { id: 'coupons',       label: 'Coupons' },
+  { id: 'assign-class',  label: 'Assign Classes' },
+  { id: 'media',         label: 'Media Manager', icon: <ImageIcon size={18} /> },
+  { id: 'visitors',      label: 'Visitors',      icon: <User size={18} /> },
+  { id: 'blogs',         label: 'Blogs',         icon: <BookOpen size={18} /> },
+  { id: 'plans',         label: 'Plans',         icon: <Tag size={18} /> },
 ];
 const ALL_SECTIONS = NAV_ITEMS.map((n) => n.id);
 const TEACHER_SECTIONS = ['students', 'support', 'people', 'coupons', 'assign-class', 'media', 'visitors'];
@@ -287,14 +289,15 @@ const ManageAccount = () => {
   // ── Render the active panel ──
   const renderContent = () => {
     switch (activeSection) {
-      case 'visitors':     return <Visitors />;
-      case 'media':        return <MediaUpload />;
-      case 'support':      return <Support />;
-      case 'people':       return <People />;
-      case 'coupons':      return <Coupon />;
-      case 'blogs':        return <Blogs />;
-      case 'plans':        return <Plans />;
-      case 'test-slots':   return <TestSlots />;
+      case 'visitors':      return <Visitors />;
+      case 'media':         return <MediaUpload />;
+      case 'support':       return <Support />;
+      case 'people':        return <People />;
+      case 'coupons':       return <Coupon />;
+      case 'blogs':         return <Blogs />;
+      case 'plans':         return <Plans />;
+      case 'test-slots':    return <TestSlots />;
+      case 'lesson-access': return <LessonAccess />;
       case 'availability':
         return (
           <TeacherAvailability
@@ -303,10 +306,10 @@ const ManageAccount = () => {
             onAddTeacher={allowedSections.includes('teachers') ? () => goTo('teachers') : undefined}
           />
         );
-      case 'assign-class': return <AssignClass teachers={teachers} students={students} />;
+      case 'assign-class':  return <AssignClass teachers={teachers} students={students} />;
       case 'students':
         return <ManageStudent students={students} onRefresh={getUsers} isMainAdmin={isMainAdmin} />;
-      case 'teachers':     return <ManageTeacher teachers={teachers} onRefresh={getUsers} />;
+      case 'teachers':      return <ManageTeacher teachers={teachers} onRefresh={getUsers} />;
 
       default:
         return (

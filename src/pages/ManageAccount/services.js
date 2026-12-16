@@ -12,9 +12,10 @@ export const SERVICES = [
   { id: 'media',        label: 'Media Manager' },
   { id: 'visitors',     label: 'Visitors' },
   { id: 'blogs',        label: 'Blogs' },
-  { id: 'plans',        label: 'Plans' },   // <-- add this
+  { id: 'plans',        label: 'Plans' },   
 { id: 'availability', label: 'Teacher Availability' },
   { id: 'test-slots', label: 'Test Slots' },
+{ id: 'lesson-access', label: 'Unlock Lessons' },   
 ];
 
 export const MANAGE_SERVICE_IDS = SERVICES.map((s) => s.id);
