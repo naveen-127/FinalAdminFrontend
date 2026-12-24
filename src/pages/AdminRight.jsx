@@ -1,8 +1,5 @@
 import React, { useState } from "react";
-import { Navigate } from "react-router-dom";
-import parse from "html-react-parser";
 import "katex/dist/katex.min.css";
-import { FaCheckCircle } from "react-icons/fa";
 import "./AdminRight.css";
 import { API_BASE_URL } from "../config";
 
@@ -62,7 +59,8 @@ const AdminRight = () => {
     fd.append("dbname", courseName);
     fd.append("subjectName", targetSubject);      // collection (Physics / Physics_ta)
     fd.append("subjectFilter", subjectName);      // only Excel rows of this subject
-    if (standard) fd.append("standard", standard);
+    // previous-year lessons are stored without a standard
+    if (standard && !subjectName?.includes("Previous Questions")) fd.append("standard", standard);
     fd.append("language", currentLanguage === "ta" ? "Tamil" : "English");
     fd.append("dryRun", dryRun);
 
@@ -132,6 +130,54 @@ const AdminRight = () => {
     }
   };
 
+  // ---------------- English -> Tamil ----------------
+  const [translateStatus, setTranslateStatus] = useState("");
+
+  const callTranslate = async (dryRun) => {
+    const params = new URLSearchParams({
+      dbname: courseName,
+      subjectName,
+      dryRun,
+      limit: 1, // one lesson per request, so it does not time out easily
+    });
+    const res = await fetch(`${API_BASE_URL}/translateToTamil?${params}`, {
+      method: "POST",
+      credentials: "include",
+    });
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.message || `HTTP ${res.status}`);
+    return json;
+  };
+
+  const handleTranslate = async () => {
+    try {
+      setTranslateStatus("Checking...");
+      const preview = await callTranslate(true);
+      if (preview.remaining === 0) {
+        alert("All lessons are already in Tamil.");
+        return;
+      }
+      const ok = window.confirm(
+        `Translate ${preview.remaining} of ${preview.totalLessons} lessons to Tamil?\n` +
+          `About ${preview.characters.toLocaleString()} characters.`
+      );
+      if (!ok) return;
+
+      let left = preview.remaining;
+      while (left > 0) {
+        setTranslateStatus(`Translating... ${left} lessons left`);
+        const result = await callTranslate(false);
+        left = result.remaining;
+      }
+      alert("✅ Translation done. Click the Tamil button to check.");
+    } catch (err) {
+      console.error("Translation failed:", err);
+      alert(`❌ Translation stopped: ${err.message}\nClick again to continue.`);
+    } finally {
+      setTranslateStatus("");
+    }
+  };
+
   return (
     <div className="adminright-container">
       <h2 className="title">
@@ -141,35 +187,30 @@ const AdminRight = () => {
         {standard && ` (Standard ${standard})`}
       </h2>
 
-      <div className="language-toggle-container" style={{ margin: '15px 0', display: 'flex', gap: '10px' }}>
-        <button
-          onClick={() => handleLanguageChange('en')}
-          style={{
-            padding: '8px 16px',
-            borderRadius: '4px',
-            border: '1px solid #007bff',
-            backgroundColor: currentLanguage === 'en' ? '#007bff' : 'white',
-            color: currentLanguage === 'en' ? 'white' : '#007bff',
-            cursor: 'pointer',
-            fontWeight: 'bold'
-          }}
-        >
-          English
-        </button>
-        <button
-          onClick={() => handleLanguageChange('ta')}
-          style={{
-            padding: '8px 16px',
-            borderRadius: '4px',
-            border: '1px solid #007bff',
-            backgroundColor: currentLanguage === 'ta' ? '#007bff' : 'white',
-            color: currentLanguage === 'ta' ? 'white' : '#007bff',
-            cursor: 'pointer',
-            fontWeight: 'bold'
-          }}
-        >
-          தமிழ் (Tamil)
-        </button>
+      <div className="language-toggle-container" style={{ margin: "15px 0", display: "flex", gap: "10px" }}>
+        {[["en", "English"], ["ta", "தமிழ் (Tamil)"]].map(([code, label]) => (
+          <button
+            key={code}
+            onClick={() => handleLanguageChange(code)}
+            style={{
+              padding: "8px 16px",
+              borderRadius: "4px",
+              border: "1px solid #007bff",
+              backgroundColor: currentLanguage === code ? "#007bff" : "white",
+              color: currentLanguage === code ? "white" : "#007bff",
+              cursor: "pointer",
+              fontWeight: "bold",
+            }}
+          >
+            {label}
+          </button>
+        ))}
+
+        {currentLanguage === "en" && subjectName?.includes("Previous Questions") && (
+          <button onClick={handleTranslate} disabled={!!translateStatus}>
+            {translateStatus || "🌐 Convert to Tamil"}
+          </button>
+        )}
       </div>
 
       {/* Excel question import */}
@@ -186,12 +227,7 @@ const AdminRight = () => {
         }}
       >
         <strong>📥 Import {subjectName} questions from Excel (.xlsx):</strong>
-        <input
-          type="file"
-          accept=".xlsx"
-          disabled={isImporting}
-          onChange={handleExcelImport}
-        />
+        <input type="file" accept=".xlsx" disabled={isImporting} onChange={handleExcelImport} />
         {isImporting && <span>⏳ Please wait...</span>}
       </div>
 
